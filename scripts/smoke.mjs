@@ -2448,6 +2448,7 @@ try {
     const srcPre = selectedPostedChoice() === 'draft' && !draftTools.querySelector('[data-act="posted"]').classList.contains('nudge');
     closePostedDialog();
     reviewInput.value += '\\n\\nAnother question?'; reviewEdited();
+    setSourceText(src.replace('Acc', 'Score'), 0); updateAll();
     copyCompactBtn.click(); await wait(80);
     const cmpToast = toast.textContent;
     const cmpRemind = /^Copied the compact form:/.test(cmpToast) &&
@@ -2782,7 +2783,7 @@ try {
     const reply = 'Thank you. Could you report peak memory?\n\nI retain my score.';
     const setup = await inPage(`
       const home = draftMeta.active, view = prefs.view, ready = readyBox.open;
-      const id = createDraft('Discussion rounds', '**Q1.** Five seeds.');
+      const id = createDraft('Discussion rounds', '');
       const blank = createDraft('Spare round', '');
       saveDraftMeta(); switchDraft(id); showView('review'); readyBox.open = true;
       return { id, blank, home, view, ready };`);
@@ -2793,9 +2794,58 @@ try {
       const row = () => readyList.querySelector('[data-draft="' + id + '"]');
       const skips = () => [...reviewList.querySelectorAll('.rskip')];
       const place = how => reviewPlacement.querySelector('[data-cut="' + how + '"]').click();`;
+    await check('Copy requires an edit against this exact review; a bare reply or a restored draft leaves the post unplaced', helpers + `
+      const home = draftMeta.active, failures = [];
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.resolve() } });
+      for (const kind of ['unmodified draft', 'changed review', 'recognized reply', 'typed answer']) {
+        const base = kind === 'changed review' ? 'Questions:\\n- How many seeds?' : original;
+        const child = createDraft(kind, 'Restored text.');
+        switchDraft(child); while (!reviewInput) await wait(20);
+        setBox(base);
+        if (kind === 'recognized reply') setBox(box);
+        if (kind !== 'unmodified draft') {
+          ta.focus(); ta.select(); document.execCommand('insertText', false, '**Q1.** Five seeds.');
+        }
+        if (kind === 'changed review') setBox(base + '\\n\\nCould you give the memory cost?');
+        copyBtn.click(); await wait(30);
+        openPostedDialog(); postedMarkBtn.click(); closePostedDialog();
+        const cut = readPosted(child)[0].review;
+        if (kind === 'typed answer' ? matchReviewCut(base, cut) !== base.length : cut || reviewPlacement.hidden) failures.push(kind);
+        if (kind === 'recognized reply' && !reviewList.textContent.includes('After the review')) failures.push('tail missing');
+        window.confirm = () => true; switchDraft(home); deleteDraft(child); while (!reviewInput) await wait(20);
+      }
+      return !failures.length || failures;`);
+    await check('the no-post note names an unread bare tail and stays hidden for a listed forum question', helpers + `
+      setBox(box);
+      const bare = !reviewPlacement.hidden && reviewPlacement.textContent.includes('Thank you');
+      setBox(original + '\\n\\nOfficial Comment by Reviewer ab12\\n29 Nov 2026, 09:14\\nComment:\\nCould you measure memory?');
+      const headed = reviewPlacement.hidden && reviewList.textContent.includes('Could you measure memory?');
+      setBox(original);
+      return bare && headed || { bare, headed };`);
+    await check('an unplaced post warns in Review and Ready; placing it clears only the resolved warnings', helpers + `
+      const home = draftMeta.active, prompt = window.prompt;
+      window.prompt = () => 'Coverage status test paper';
+      try { createPaper(); } finally { window.prompt = prompt; }
+      const child = draftMeta.active;
+      try {
+        while (!reviewInput) await wait(20);
+        setBox(original); setSourceText('**Q1.** Five.', 0); updateAll();
+        openPostedDialog(); postedMarkBtn.click(); closePostedDialog();
+        const pill = () => readyList.querySelector('[data-posted] [title^="Posted "]');
+        showView('preview');
+        const unplaced = pill().classList.contains('warn') && reviewBadge.classList.contains('open') && readySum.classList.contains('zero');
+        showView('review');
+        const wording = reviewPlacement.querySelector('[data-cut="all"]').textContent.includes('only what this post answered');
+        place('all');
+        const resolved = pill().classList.contains('ok') && !reviewBadge.classList.contains('open') && !readySum.classList.contains('zero');
+        setBox(box);
+        const open = pill().classList.contains('warn') && /2 open/.test(pill().textContent) && readySum.classList.contains('zero');
+        return unplaced && wording && resolved && open || { unplaced, wording, resolved, open };
+      } finally { switchDraft(home); window.confirm = () => true; deleteDraft(child); while (!reviewInput) await wait(20); }`);
     await check('Copy then Mark places the first copy for its draft and Ready shows posted, 2 open and empty', helpers + `
       while (!reviewInput) await wait(20);
       setBox(original);
+      setSourceText('**Q1.** Five seeds.', 0); updateAll();
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.resolve() } });
       copyBtn.click(); await wait(20);
       setBox(box);
@@ -2810,6 +2860,26 @@ try {
         reviewList.querySelector('h3').textContent === 'Reply 1' &&
         reviewList.querySelectorAll('.rtext')[1].textContent.includes('Could you report peak memory?') ||
         { unread, cut, row: row().textContent, sum: readySum.textContent, points: reviewList.textContent };`);
+    await check('Move can be cancelled without writing the post or losing keyboard focus', helpers + `
+      const before = localStorage.getItem(postedKey(id));
+      reviewList.querySelector('[data-move="0"]').click();
+      place('cancel');
+      return reviewPlacement.hidden && localStorage.getItem(postedKey(id)) === before &&
+        document.activeElement.matches('[data-move="0"]');`);
+    await check('Compare on a post removed before its storage event redraws both Review and Ready', helpers + `
+      const child = createDraft('Stale compare', 'Follow-up.'), home = draftMeta.active;
+      try {
+        switchDraft(child); while (!reviewInput) await wait(20);
+        setBox(original);
+        writePosted(child, [{ at: 12, text: '**Q1.** Five.', review: reviewFingerprint(original) }]);
+        refreshPostedViews(child);
+        const childRow = () => readyList.querySelector('[data-draft="' + child + '"]');
+        const before = childRow().dataset.ready === '1';
+        const link = reviewList.querySelector('.posted .rgo');
+        localStorage.removeItem(postedKey(child)); link.click();
+        return before && historyDialog.hidden && /no longer recorded/.test(toast.textContent) &&
+          reviewList.querySelector('.missing') !== null && childRow().dataset.ready === '0';
+      } finally { switchDraft(home); window.confirm = () => true; deleteDraft(child); while (!reviewInput) await wait(20); }`);
     await check('Move accepts the proposed, caret and whole-box cuts and a refused placement changes nothing', helpers + `
       const move = () => reviewList.querySelector('[data-move="0"]').click();
       move();
@@ -2828,7 +2898,7 @@ try {
       const refused = !reviewPlacement.hidden && localStorage.getItem(postedKey(id)) === before &&
         serializePosted(openPostsSeen.posts) === before && /Nothing changed/.test(toast.textContent);
       place('proposal');
-      return choices === 'proposal,caret,all' && prefix.includes('Thank you') && all && caret && refused &&
+      return choices === 'proposal,caret,all,cancel' && prefix.includes('Thank you') && all && caret && refused &&
         matchReviewCut(box, readPosted(id)[0].review) === original.length || { choices, prefix, all, caret, refused };`);
     await check('posted status opens its post in Compare, and reply Quote and skeleton insert no generated label', helpers + `
       setSourceText('A follow-up.', 12); updateAll();

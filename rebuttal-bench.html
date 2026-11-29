@@ -8812,7 +8812,7 @@ function pendingKey(key) { return key + '-pending'; }
    other window shares them. */
 var POSTED_PREFIX = 'rebuttal-bench-posted-';
 var NOANSWER_PREFIX = 'rebuttal-bench-noanswer-';
-var noAnswerMem = Object.create(null), copiedReviews = Object.create(null);
+var noAnswerMem = Object.create(null), copiedReviews = Object.create(null), editedReviews = Object.create(null);
 var postedMem = Object.create(null);
 var lastCopied = null;      /* {draftId, from, text, kind: 'source' | 'compact'} */
 var lastCompactCopy = null; /* latest Copy compact in this window */
@@ -9609,7 +9609,7 @@ function openPostedCompare(post) {
   var posts = readPosted(draftMeta.active);
   var i = typeof post === 'number' ? (posts[post] ? post : -1) : post ? postIndex(posts, post) : -1;
   if (i < 0) {
-    renderPromises();
+    refreshPostedViews(draftMeta.active);
     showToast('That post is no longer recorded for this draft.');
     return;
   }
@@ -9634,6 +9634,7 @@ function renderReady() {
   var drafts = openPaperDrafts(), limit = openLimit(), analyzeOpts = pageAnalyzeOptions();
   var venue = analyzeOpts.venue, idKey = identityText, aKey = venue + '\0' + idKey;
   var next = Object.create(null), html = '', readyCount = 0, postedCount = 0, emptyCount = 0, otherCount = 0;
+  var openPosted = false;
   drafts.forEach(function (d) {
     var text = shownDraftText(d.id), active = d.id === draftMeta.active;
     if (text === null) {
@@ -9671,10 +9672,12 @@ function renderReady() {
     }
     if (r.chars && hasPosts && !changed) {
       postedCount++;
+      var incomplete = open || (cov && cov.unplaced);
+      if (incomplete) openPosted = true;
       var lastPost = posts[posts.length - 1];
       parts.push('<span class="ready-item">' +
         (r.limit > 0 ? fmt(r.chars) + ' / ' + fmt(r.limit) : fmt(r.chars)) + '</span>');
-      parts.push('<span class="ready-item ' + (open ? 'warn' : 'ok') + '" title="' +
+      parts.push('<span class="ready-item ' + (incomplete ? 'warn' : 'ok') + '" title="' +
         escAttr('Posted ' + versionTime(lastPost.at) + ' (post ' + posts.length + ')') + '">posted' +
         (open ? ', ' + open + ' open' : '') + '</span>');
       if (coverageHtml) parts.push(coverageHtml);
@@ -9711,7 +9714,7 @@ function renderReady() {
   if (postedCount) totals.push(postedCount + ' posted');
   if (emptyCount) totals.push(emptyCount + ' empty');
   readySum.textContent = totals.join(', ');
-  readySum.classList.toggle('zero', postedCount > 0 ? (otherCount > 0 && readyCount < otherCount) : (!otherCount || readyCount < otherCount));
+  readySum.classList.toggle('zero', openPosted || readyCount < otherCount || (!postedCount && !otherCount));
 }
 
 function refreshReviewerCards() {
@@ -10335,6 +10338,7 @@ function deleteDraft(id) {
   dropPosted(id);
   dropSkipped(id);
   delete copiedReviews[id];
+  delete editedReviews[id];
   if (lastCopied && lastCopied.draftId === id) lastCopied = null;
   if (lastCompactCopy && lastCompactCopy.draftId === id) lastCompactCopy = null;
   retryLocalWrites(); /* space just freed */
@@ -11143,7 +11147,11 @@ document.getElementById('compareBack').addEventListener('click', function () {
 var restoreSeq = 0; /* each restore, and each draft switch, gets a new number */
 var editSeq = 0;    /* each change of the editor's text, an undo included (setSourceText counts too:
                        its fallback assignment fires no input event) */
-onEditor('input', function () { editSeq++; });
+function rememberEditorEdit() {
+  editSeq++;
+  if (draftReady && !ta.readOnly) editedReviews[draftMeta.active] = { box: draftReviewText(draftMeta.active), text: ta.value };
+}
+onEditor('input', rememberEditorEdit);
 function restoreVersion(v) {
   if (!v || !draftReady || ta.readOnly) return;
   var id = draftMeta.active, key = draftKey;
@@ -12205,9 +12213,19 @@ function renderPlacement(r, posts, box) {
     placementShown = { id: reviewFor, post: posts[i], box: box, proposal: proposal };
     html = 'Post ' + (i + 1) + ' (' + escHtml(versionTime(posts[i].at)) + '): which part of this box did it answer?<div>' +
       (proposal ? '<button type="button" data-cut="proposal">Up to here: <i>' + opening + '</i> is the reply</button>' : '') +
-      '<button type="button" data-cut="caret">Up to the caret’s line</button><button type="button" data-cut="all">All of it</button></div>';
+      '<button type="button" data-cut="caret">Up to the caret’s line</button>' +
+      '<button type="button" data-cut="all">All of it: the box holds only what this post answered</button>' +
+      (movingPost ? '<button type="button" data-cut="cancel">Cancel</button>' : '') + '</div>';
   } else if (proposal) {
-    html = 'The text from <i>' + opening + '</i> is not read as points. If it is the reviewer’s reply, record your post with Mark posted and place it.';
+    /* A pasted Comment field can already be in the list. Name only text
+       that the original review reader actually omitted. */
+    var unread = replyPoints(box.slice(proposal.reply)).filter(function (p) {
+      return !r.points.some(function (seen) {
+        return seen.start < proposal.reply + p.end && seen.end > proposal.reply + p.start;
+      });
+    });
+    if (unread.length) html = '<i>' + escHtml(reviewExcerpt(unread[0].text, 54)) +
+      '</i> is not read as points. If it is the reviewer’s reply, record your post with Mark posted and place it.';
   }
   reviewPlacement.hidden = !html;
   if (reviewPlacement.innerHTML !== html) reviewPlacement.innerHTML = html;
@@ -12216,6 +12234,13 @@ reviewPlacement.addEventListener('click', function (e) {
   var btn = e.target.closest('[data-cut]'), shown = placementShown;
   if (!btn || !shown || !draftReady || shown.id !== draftMeta.active) return;
   var box = draftReviewText(shown.id), end = box.length, kind = btn.getAttribute('data-cut');
+  if (kind === 'cancel') {
+    movingPost = null;
+    renderReview();
+    var oldMove = reviewList.querySelector('[data-move="' + postIndex(reviewParsed.posts, shown.post) + '"]');
+    if (oldMove) oldMove.focus();
+    return;
+  }
   if (box !== shown.box) { renderReview(); return; }
   if (kind === 'proposal') end = shown.proposal.end;
   if (kind === 'caret') {
@@ -12279,8 +12304,10 @@ function renderReview() {
     return { label: c.label, status: c.status, start: c.start + lead, end: c.end + lead };
   });
   var open = reviewCov.filter(function (c) { return c.status === 'missing'; }).length;
+  var needsPlacement = r.unplaced >= 0 && !!box.trim();
   reviewBadge.textContent = r.points.length ? (r.points.length - open) + '/' + r.points.length : '';
-  reviewBadge.classList.toggle('open', open > 0);
+  if (needsPlacement) reviewBadge.textContent += (r.points.length ? ', ' : '') + 'open';
+  reviewBadge.classList.toggle('open', open > 0 || needsPlacement);
   reviewShown = text;
   if (reviewView.hidden) return;
   var writable = draftReady && !ta.readOnly;
@@ -12409,7 +12436,7 @@ function insertBlock(block, caret) {
   try { ok = document.execCommand('insertText', false, ins); } catch (x) { ok = false; }
   if (!ok) {
     ta.setRangeText(ins, s, s, 'end');
-    editSeq++;
+    rememberEditorEdit();
     afterSourceChange();
   }
   var at = s + pre.length + (typeof caret === 'number' ? caret : block.length);
@@ -12675,7 +12702,7 @@ function replaceOne() {
   try { ok = document.execCommand('insertText', false, repl); } catch (e) { ok = false; }
   if (!ok) {
     ta.setRangeText(repl, m.start, m.end, 'end');
-    editSeq++;
+    rememberEditorEdit();
     afterSourceChange();
   }
   var after = m.start + repl.length;
@@ -12846,7 +12873,17 @@ applyCompactBtn.addEventListener('click', function () {
 /* Capture at the click. The clipboard may confirm it after the review changes. */
 var copySequence = 0;
 function copyReviewSnapshot(id) {
-  return { cut: reviewFingerprint(draftReviewText(id)), seq: ++copySequence };
+  var box = draftReviewText(id), edited = editedReviews[id], cut = null;
+  if (edited && edited.text === ta.value && edited.box === box) {
+    var posts = readPosted(id), from = 0;
+    for (var i = 0; i < posts.length; i++) {
+      var end = matchReviewCut(box, posts[i].review);
+      if (end < 0) break;
+      from = Math.max(from, end);
+    }
+    if (!proposeReviewCut(box, from)) cut = reviewFingerprint(box);
+  }
+  return { cut: cut, seq: ++copySequence };
 }
 function afterMainCopy(id, src, copied, kind, baseMsg, snapshot) {
   var trimmed = copied.trim(), previous = copiedReviews[id];
@@ -12899,7 +12936,7 @@ function setSourceText(next, selStart, selEnd) {
     ok = document.execCommand('insertText', false, next);
   } catch (e) { ok = false; }
   if (!ok || ta.value !== next) ta.value = next;
-  editSeq++;
+  rememberEditorEdit();
   clearPostedNudge();
   if (typeof selStart === 'number') {
     try { ta.setSelectionRange(selStart, typeof selEnd === 'number' ? selEnd : selStart); } catch (e) {}
