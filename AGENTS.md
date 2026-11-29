@@ -563,14 +563,91 @@ one copy per draft and follow-up tabs linked in the papers record, which stays d
   until room is made; a window with a draft open that another window removed every post of,
   and that later re-creates the draft after a deletion elsewhere, writes the posts it last saw
   back.
-- **Posts do not count for review coverage.** A follow-up written in the same draft shows the
-  rebuttal's points as open, as in 3.14. A version that credited a point answered in a recorded
-  post (`coverageWithPosts`) was reverted before release: the users paste the reviewer's reply
-  under the review, where `reviewPoints` folds a new question into the last list item (then
-  credited to the old post) or drops it after a score field, so Ready approved a follow-up
-  that had not answered it, and a draft cleared for the next round
-  (`reviews/2026-11-28/codex-recheck-315`). Redo it only with a design for the reply (3.16
-  pairs it with a per-point *no answer needed* switch).
+- **Posts count for review coverage only through their cut** (3.16, section "Rounds in one
+  draft" below). 3.15's first try credited any post for any point (`coverageWithPosts`, reverted
+  before release): the reviewer's reply pasted under the review was folded into the last list
+  item or dropped after a score field, so Ready approved a follow-up that had not answered it
+  (`reviews/2026-11-28/codex-recheck-315`).
+
+## Rounds in one draft
+
+The users paste the reviewer's reply under the review and answer it in the same draft (design:
+`reviews/2026-11-29/design-316.md` v2, reviewed by Fable in `fable-316-advice.md` on 26 real
+reviews and 111 real reviewer follow-ups, `replies-corpus/`, all git-ignored).
+
+- **Cuts.** A post's `review: {n, h}` is a whitespace-blind fingerprint (count and FNV-1a hash of
+  the non-blank characters) of the part of the Review box it answered; `matchReviewCut` finds it
+  again at a line end (the rest of that line blank). It is taken **only when the page knows the
+  moment of posting**: the first copy of that text in this window (*Copy source*, *Copy
+  compact*), and only when the Review box held the same text at every edit of the draft in this
+  window since its last recorded post (`steady`; recording a post starts the next round) and no
+  reply shows below (a first copy after a reply was pasted captured the reply
+  in 96 of 97 corpus cases: `reviews/2026-11-29/codex-review-316`). A post recorded otherwise (late, after a reload, from a paste, from 3.15, or whose
+  cut no longer matches) is **unplaced**: the Review tab asks which part it answered, with a
+  proposal (`proposeReviewCut`: the earliest of a forum header "Official Comment by" at any
+  round and, for the first post only and above the first header, after the last field with
+  points: a line after a closing score's one-line value (`REVIEW_LAST_SCORE`, e.g. `Confidence:
+  4: ...`, blank line or not, since one Enter before a pasted reply hid its first paragraph), a
+  comment form's `Title:` or `Comment:` right after an administrative field (a reply pasted as
+  the forum shows it, not a field of the review; no field after it moves the review's end, so a
+  second reply's `Comment:` cannot either), or a text field's paragraph after a blank line
+  when no field of the form follows (an ethics-concerns field runs over paragraphs and the review
+  goes on); never above the previous cut, never applied unasked), *Up to the caret's line* and *All of it*. An unplaced post
+  and every later one give no credit, and Ready names the boundary to place. A cut taken at
+  *Mark as posted* would hold a reply already pasted, and Ready approved 96 of 97 corpus
+  follow-ups that way (Fable). *Replace* keeps a post's cut; *Move* places it again.
+- **Segments.** Matching cuts split the box; the first part is read by `reviewPoints`, every
+  later one by `replyPoints`, which drops no word (only the `Comment:` and `Title:` labels, and
+  the forum's byline and date lines), ends an item at every blank line and at a new statement
+  after a list item (a second reply under a first never folds into it), keeps field words, `>`
+  lines and the title's text, and makes no point of a line without a letter or digit. Reply
+  points are C, numbered on, under "Reply N", shown whole. **With at least one post**, the text
+  after the first administrative field (after the last field with points) whose value goes on
+  after a blank line is read the same way, under "After the review", wherever the cuts are: a
+  reply there is never dropped, whatever cut a late copy, a wrong placement or a removed post
+  left. Without posts the review reads exactly as in 3.15 and the Review tab only notes the
+  unread text (two real reviews have a Final Justification running on; with posts its paragraphs
+  become points to quote or skip).
+- **Coverage** (`reviewProgress`, the only source for the Review tab, its badge, the skeleton and
+  `draftReadiness`): the draft (labels and quotes, all points in one call), then a placed post at
+  or below the point (`posted`, post coverage cached by text and points), then *No answer needed*
+  (`skipped`), else `missing`. A reply point is quoted by **a whole sentence** of it of four
+  words or more (`replySentences`, which does not split after "et al.", "e.g." or an initial;
+  a point with no such sentence is quoted whole) **inside a blockquote** only, compared exactly
+  but for balanced emphasis and code markers and separator lines (`strictReplyNeedle`: an
+  opening shared with another question, `test_set` against `testset`, `TIE` against `TIE*`, or a
+  fragment such as "Jenner et al." answered the wrong point: `reviews/2026-11-29/codex-recheck-316`,
+  `codex-confirm-316`); a sentence two reply points share is evidence for neither; plain prose repeating a reviewer's sentence, a
+  shared courtesy opening, or the authors' own sentence the reviewer quoted made 22 real
+  follow-ups "ready" before quotes had to be blockquotes) and never covered by a label; *Quote* and the skeleton insert it without one. A draft equal to its
+  newest placed post answers nothing below that post's cut (text written before a reply cannot
+  answer it). Without posts and skips the result equals 3.15's `reviewCoverage` byte for byte (a
+  test compares 369 cases). Accepted: an old quote kept in an edited draft counts for a reply that
+  repeats the quoted question word for word, since the draft still quotes and answers it.
+- **No answer needed**: `NOANSWER_PREFIX + id` (`rebuttal-bench-noanswer-<id>`, not under
+  `REVIEW_PREFIX`) holds hashes and lengths of point texts with only whitespace collapsed and
+  case folded (removing `_` made `test_set` and `testset` one key); the toggle acts on the
+  row's key, re-reads before saving, follows the posts' storage rules, evicts the oldest stale key
+  at 300, is deleted with its draft and pruned by tombstone; it is not exported. A draft
+  re-created after a deletion elsewhere loses its skips.
+- **Removing a post** that marks where a reply starts (a later post is placed below it) is
+  refused (`marksReplyStart`): the review would run on into that reply and read its question as
+  part of an answered point. *Replace* corrects it.
+- Known limits, accepted (`reviews/2026-11-29/neon-final-316`, none in the 111 real replies):
+  forum lines other than the byline and date (`(modified: ...)`, `Readers: Everyone`, a Senior
+  Area Chair's or Program Chairs' byline) are reply points to skip; *Quote* on a reply point that
+  starts with a link, inline HTML or a split code fence is not recognized as its quote; a second
+  reply pasted as a form without its header keeps its `Comment:` label in its point's text; a
+  short generic title point ("Thank you", "Reply") can be quoted by the body's quote
+  (`codex-confirm-316`, `neon-confirm-316`). The review loop ran four rounds; later rounds found
+  only narrower variants of how pasted replies are split and when a quote counts.
+- **Ready**: an empty draft is never ready and is counted apart; a posted row lists open points;
+  coverage shows its skip count. Export leaves `review` out (Import gives unplaced posts), and
+  posts keep fields this version does not know. A 3.15 window that writes a draft's posts drops
+  their cuts: they become unplaced, never wrongly credited.
+- The corpus checks are in `tests/rounds.test.js` (skipped without the git-ignored corpus) and
+  `reviews/2026-11-29/codex-build-316/measure.cjs`: no follow-up ready after a late mark, no word
+  lost, no second reply folded, proposals exact for 96 of 97 bare and 97 of 97 headed replies.
 
 ## Splitting
 

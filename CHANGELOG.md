@@ -1,5 +1,36 @@
 # Changelog
 
+## 3.16.0 (unreleased)
+
+### The next round in the same draft
+- Each recorded post remembers which part of the Review box it answered. The page notes it when
+  that text was copied here with *Copy source* or *Copy compact*; otherwise the Review tab asks
+  once, proposing where the reviewer's reply starts (its forum header, or the text after the
+  review's last field), with *Up to the caret's line* and *All of it*. A divider shows each
+  post's place, and *Move* changes it.
+- Points a post answered count as answered (*answered in post 1*; a click compares that post
+  with the draft), so a follow-up written in the same draft no longer has to repeat the
+  rebuttal's labels. A post counts only for what was above its place: a reply pasted later is
+  never taken as answered.
+- The reviewer's reply is read apart from the review, whole: no sentence is dropped under a
+  word such as *Summary:* or *Rating:*, its title is kept, and a second reply pasted under the
+  first stays apart, even after a single line break. Its points are listed in full as C points
+  under *Reply 1*, and quoting any of their sentences (as a `>` quote) answers them. Once a post
+  is recorded, text below the review's last score field is listed as well (*After the review*),
+  so a reply placed above a divider by mistake is never left out.
+- *No answer needed* on any open point (a thank-you, a score, praise read as a point) counts it
+  as answered; press it again to undo. The choice stays in this browser with its draft.
+- *Ready to post* counts these, never calls an empty draft ready (it is counted apart, *1
+  empty*), and shows the open points of a posted draft whose reviewer has replied since.
+- Measured on 111 real reviewer follow-ups from public OpenReview forums: no follow-up taken as
+  ready after a late *Mark posted*, no word of a reply lost, no second reply merged into the
+  first.
+
+### Changed
+- Exported posts leave out where they answered the review (nothing derived from the review
+  leaves the browser); imported posts ask to be placed again. Posts keep fields a later version
+  adds.
+
 ## 3.15.0 (2026-11-28)
 
 ### Posted

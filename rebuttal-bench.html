@@ -1059,7 +1059,17 @@ window.MathJax = {
   .rpoint .rtext { flex: 1; min-width: 0; line-height: 1.45; }
   .rpoint .rstatus { flex: none; font-family: var(--mono); font-size: 11.5px; color: var(--ok); white-space: nowrap; }
   .rpoint.missing .rstatus { color: var(--dim); }
-  .rpoint .rquote { flex: none; padding: 1px 8px; font-size: 11.5px; }
+  .rpoint .rquote, .rpoint .rskip, .review-cut button { padding: 1px 8px; font-size: 11.5px; }
+  .rpoint .rquote { flex: none; }
+  .rpoint .rtext { overflow-wrap: anywhere; }
+  .rpoint .rskip[aria-pressed="true"] { color: var(--accent-ink); border-color: currentColor; }
+  .review-cut { padding: 6px 0; border-top: 1px solid var(--line); font-size: 12px; }
+  .review-cut button { margin: 2px 4px 2px 0; }
+  .review-list h3 { margin: 6px 0 0; font-size: 13px; }
+  @media (max-width: 640px) {
+    .rpoint { flex-wrap: wrap; }
+    .rpoint .rgo { flex-basis: 100%; }
+  }
 
   /* ---- OpenReview note styles ----------------------------------------
      Every value below is measured from openreview-web's compiled stylesheet
@@ -1441,10 +1451,11 @@ window.MathJax = {
         </template>
         <div class="review-bar">
           <span id="reviewStat" class="review-stat"></span>
-          <label title="Quote the first sentence of each point under its label"><input type="checkbox" id="skeletonQuote" checked> with quotes</label>
+          <label title="Quote the first sentence under each review label. Reply points always use quotes."><input type="checkbox" id="skeletonQuote" checked> with quotes</label>
           <button type="button" id="skeletonBtn" title="Insert a separate paragraph for each point that no part of the draft answers yet (one undo takes it back)">Insert skeleton</button>
         </div>
         <div id="reviewNote" class="review-note" hidden></div>
+        <div id="reviewPlacement" class="review-cut" hidden></div>
         <div id="reviewList" class="review-list"></div>
       </div>
     </div>
@@ -6441,23 +6452,19 @@ function parsePosted(raw) {
   var out = [];
   v.posts.forEach(function (p, i) {
     if (p && typeof p.text === 'string' && typeof p.at === 'number' && isFinite(p.at)) {
-      out.push({ at: p.at, text: p.text, i: i });
+      var copy = Object.create(null);
+      copy.at = p.at;
+      copy.text = p.text;
+      Object.keys(p).forEach(function (key) { copy[key] = p[key]; });
+      out.push({ post: copy, i: i });
     }
   });
-  out.sort(function (a, b) { return a.at - b.at || a.i - b.i; });
-  return out.map(function (p) { return { at: p.at, text: p.text }; });
+  out.sort(function (a, b) { return a.post.at - b.post.at || a.i - b.i; });
+  return out.map(function (entry) { return entry.post; });
 }
 
 function serializePosted(posts) {
-  var list = [];
-  if (Object.prototype.toString.call(posts) === '[object Array]') {
-    posts.forEach(function (p) {
-      if (p && typeof p.text === 'string' && typeof p.at === 'number' && isFinite(p.at)) {
-        list.push({ at: p.at, text: p.text });
-      }
-    });
-  }
-  return JSON.stringify({ posts: list });
+  return JSON.stringify({ posts: parsePosted({ posts: posts }) });
 }
 
 /* True when the draft differs from its newest recorded post as posted (trimmed,
@@ -6485,6 +6492,7 @@ function draftsFile(drafts, now) {
       if (typeof d.paper === 'string' && d.paper) o.paper = d.paper;
       if (typeof d.venue === 'string') o.venue = d.venue;
       var ps = parsePosted({ posts: d.posted });
+      ps.forEach(function (p) { delete p.review; }); /* Review fingerprints stay in this browser. */
       if (ps.length) o.posted = ps;
       return o;
     })
@@ -6516,7 +6524,8 @@ function readDraftsFile(content, fileName) {
         if (d.posted !== undefined) {
           var ps = parsePosted({ posts: d.posted });
           if (ps.length) {
-            got.posted = ps.map(function (p) { return { at: p.at, text: p.text.replace(/\r\n?/g, '\n') }; });
+            ps.forEach(function (p) { delete p.review; p.text = p.text.replace(/\r\n?/g, '\n'); });
+            got.posted = ps;
           }
         }
         drafts.push(got);
@@ -7189,7 +7198,7 @@ var REVIEW_ITEM = new RegExp('^([ \\t]{0,8})(?:(\\d+)[.)]|\\((\\d+)\\)|([-*•�
 
 /* The field a line names, as {letter, name, rest: the text after the name
    on the same line}, or null. Markup around the name (**, ##) is ignored. */
-function reviewField(line) {
+function reviewField(line, currentLetter) {
   var m = /^[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*|__)?[ \t]*([A-Za-z][A-Za-z '?,/&-]*?)[ \t]*(?:\*\*|__)?[ \t]*(?::|：|$)(?:(?:\*\*|__)[ \t]*)?(.*)$/.exec(line);
   if (!m) return null;
   var title = m[1].trim(), name = title.toLowerCase().replace(/\s*&\s*/g, ' and ').replace(/\s+/g, ' ');
@@ -7204,6 +7213,11 @@ function reviewField(line) {
     if (!/ (?:Acknowledgement|Acknowledgment|Assessment|Declaration|Decision|Justification|Rating|Score|Recommendation|Confidence)$|^(?:Code Of Conduct|Ethics|Ethical)\b/.test(title)) return null;
     letter = null;
   }
+  /* Inside a point field, "Clarity: the notation ..." is prose; the
+     corresponding administrative field reads "Clarity: 3: good". */
+  var value = m[2].trim();
+  if (currentLetter && /^(?:quality|clarity|significance|originality|soundness|presentation|contribution)$/i.test(title) &&
+      value && !/^(?:\d|(?:excellent|good|fair|poor|weak|strong|adequate|satisfactory)\.?$)/i.test(value)) return null;
   return { letter: letter, name: title, rest: m[2] };
 }
 
@@ -7278,21 +7292,27 @@ function reviewExcerpt(s, max) {
    `reviewer` is the ID in OpenReview's title line ("Official Review of
    Submission12 by Reviewer k9F2"), or null; offsets are into `text`. */
 var REVIEW_WORD = new RegExp('[\\p{L}\\p{N}]', 'u');
+function reviewLines(text) {
+  var lines = [], re = /([^\r\n]*)(?:\r\n?|\n|$)/g, m;
+  while ((m = re.exec(text)) && m[0]) lines.push({ text: m[1], start: m.index });
+  return lines;
+}
+function reviewSentenceEnded(previous) { return /[.!?。？！]["')\]]?$/.test(previous); }
+function newReviewStatement(line, previous) {
+  var body = line.trim();
+  var fresh = /^(?:(?:missing|unclear|limited|please|another concern|some (?:other|further) limitations)\b|(?:why|how|could|can|does|do|what|which)\b.*\?)/i.test(body);
+  return !/^\s/.test(line) && !/^[,.;:?!)]/.test(body) && (fresh || reviewSentenceEnded(previous));
+}
 function reviewPoints(text) {
   var out = { reviewer: null, points: [] };
   if (typeof text !== 'string' || !text.trim()) return out;
   var who = /\bby[ \t]+Reviewer[ \t_]+([A-Za-z0-9]{4})(?![A-Za-z0-9])/.exec(text.slice(0, 400));
   if (who) out.reviewer = who[1];
   /* Lines with their offsets; fields as runs of lines. */
-  var lines = [], lineRe = /([^\r\n]*)(?:\r\n?|\n|$)/g, line;
-  while ((line = lineRe.exec(text)) && line[0]) lines.push({ text: line[1], start: line.index });
+  var lines = reviewLines(text);
   var fields = [], cur = null;
   lines.forEach(function (l) {
-    var f = reviewField(l.text);
-    /* Inside a field of points, "Clarity: the notation in Sec. 3 is ..." is
-       one of them; a score field reads "Clarity: 3: good". */
-    if (f && cur && cur.letter && /^(?:quality|clarity|significance|originality|soundness|presentation|contribution)$/i.test(f.name) &&
-        f.rest.trim() && !/^(?:\d|(?:excellent|good|fair|poor|weak|strong|adequate|satisfactory)\.?$)/i.test(f.rest.trim())) f = null;
+    var f = reviewField(l.text, cur && cur.letter);
     if (f) {
       cur = { letter: f.letter, name: f.name, lines: [] };
       fields.push(cur);
@@ -7328,8 +7348,7 @@ function reviewPoints(text) {
       } else {
         /* A forum selection loses list markers. Terminal punctuation followed
            by a fresh statement separates items; keep hard-wrapped prose. */
-        var fresh = /^(?:(?:missing|unclear|limited|please|another concern|some (?:other|further) limitations)\b|(?:why|how|could|can|does|do|what|which)\b.*\?)/i.test(body);
-        if (!para || (!/^\s/.test(l.text) && !/^[,.;:?!)]/.test(body) && (fresh || /[.!?。？！]["')\]]?$/.test(previous)))) {
+        if (!para || newReviewStatement(l.text, previous)) {
           para = { start: l.start, end: l.start, prose: true };
           items.push(para);
         }
@@ -7366,12 +7385,230 @@ function reviewPoints(text) {
   return out;
 }
 
+function reviewHash(s) {
+  var hash = 0x811c9dc5;
+  for (var i = 0; i < s.length; i++) hash = Math.imul(hash ^ s.charCodeAt(i), 0x01000193);
+  return ('0000000' + (hash >>> 0).toString(16)).slice(-8);
+}
+function reviewFingerprint(text) {
+  if (typeof text !== 'string') return null;
+  var compact = text.replace(/\s/g, '');
+  return compact ? { n: compact.length, h: reviewHash(compact) } : null;
+}
+/* Return an offset in the original box so the same cut works after rewrapping.
+   Words appended on the same line invalidate the cut. */
+function matchReviewCut(text, cut) {
+  if (typeof text !== 'string' || !cut || typeof cut.n !== 'number' ||
+      !(cut.n > 0 && cut.n <= text.length) || typeof cut.h !== 'string') return -1;
+  var i = 0, n = 0;
+  while (i < text.length && n < cut.n) { if (/\S/.test(text.charAt(i++))) n++; }
+  if (n !== cut.n || reviewHash(text.slice(0, i).replace(/\s/g, '')) !== cut.h) return -1;
+  while (i < text.length && /[^\S\r\n]/.test(text.charAt(i))) i++;
+  return i === text.length || /[\r\n]/.test(text.charAt(i)) ? i : -1;
+}
+/* An administrative value can have a second paragraph. Suggest its boundary
+   to the author and stop reading field names inside the possible reply. */
+function proposeReviewCut(text, from) {
+  if (typeof text !== 'string') return null;
+  from = typeof from === 'number' && from > 0 ? from : 0;
+  var lines = reviewLines(text), before = -1, header = null, lastPoint = -1, limit = lines.length;
+  var fields = [], currentLetter = null;
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i];
+    if (line.start < from) continue;
+    if (/^\s*Official Comment by\b/i.test(line.text) && before > from) {
+      header = { end: before, reply: line.start };
+      limit = i;
+      break;
+    }
+    if (line.text.trim()) before = line.start + line.text.length;
+    if (!from) {
+      var f = reviewField(line.text, currentLetter);
+      fields[i] = f;
+      if (f) currentLetter = f.letter;
+      /* A Markdown section heading in a reply ("### Questions") is not a
+         new form field. A field label such as "**Questions:**" still is. */
+      if (f && f.letter && !/^\s*#{1,6}\s+[^:：]+$/.test(line.text)) lastPoint = i;
+    }
+  }
+  if (from) return header;
+  /* A comment form's Title or Comment right after an administrative field
+     is a reply pasted as the forum shows it, not the review's own field:
+     taken for the review's last field with points, it moved the review's end
+     into the reply (codex-recheck-316, R2). */
+  lastPoint = -1;
+  var prevField = null;
+  for (var p = 0; p < limit; p++) {
+    var pf = fields[p];
+    if (!pf) continue;
+    /* Every field from the first pasted form on is a reply's: a second
+       reply's Comment after the first's moved the review's end into the
+       replies (codex-confirm-316, case 1). */
+    if (prevField && !prevField.letter && REPLY_FORM_FIELD.test(pf.name.trim())) break;
+    if (pf.letter && !/^\s*#{1,6}\s+[^:：]+$/.test(lines[p].text)) lastPoint = p;
+    prevField = pf;
+  }
+  var admin = false, end = -1, blank = false, valueSeen = false, oneLine = false, scoreField = false;
+  var seenAdmin = false, lastEnd = -1;
+  function formFieldAfter(from) {
+    for (var j = from + 1; j < limit; j++) {
+      if (fields[j] && !REPLY_FORM_FIELD.test(fields[j].name.trim()) && !/^\s*#{1,6}\s/.test(lines[j].text)) return true;
+    }
+    return false;
+  }
+  for (var k = Math.max(0, lastPoint); k < limit; k++) {
+    var l = lines[k], field = fields[k], body = l.text.trim();
+    if (field) {
+      if (seenAdmin && k > lastPoint && REPLY_FORM_FIELD.test(field.name.trim())) return { end: lastEnd, reply: l.start };
+      admin = !field.letter;
+      if (admin && k > lastPoint) seenAdmin = true;
+      var rest = field.rest.trim();
+      end = rest ? l.start + l.text.length : -1;
+      blank = false;
+      valueSeen = !!rest;
+      scoreField = admin && REVIEW_LAST_SCORE.test(field.name.trim());
+      oneLine = scoreField && !!rest && REVIEW_SCORE_VALUE.test(rest);
+    } else if (admin && body) {
+      /* A score is one line ("Confidence: 4: You are confident ..."): what
+         follows it is not the field's, blank line or not (one Enter before a
+         pasted reply hid its first paragraph: codex-recheck-316, R1). A text
+         field's second paragraph is a reply only when no field of the form
+         follows: "Details Of Ethics Concerns" runs over paragraphs and the
+         review goes on with Rating and Confidence. */
+      if (oneLine || (blank && !formFieldAfter(k))) return { end: end, reply: l.start };
+      if (!valueSeen) {
+        valueSeen = true;
+        oneLine = scoreField && REVIEW_SCORE_VALUE.test(body);
+      }
+      end = l.start + l.text.length;
+    } else if (admin && end >= 0) blank = true;
+    if (body) lastEnd = l.start + l.text.length;
+  }
+  return header;
+}
+/* Fields a comment form shows, and the scores that end a review form. */
+var REPLY_FORM_FIELD = /^(?:title|comments?)$/i;
+var REVIEW_LAST_SCORE = /^(?:(?:overall |reviewer )?(?:rating|confidence|recommendation)|code of conduct(?: acknowledgement)?|responsible reviewing acknowledgement|first time reviewer|flag for ethics review)$/i;
+var REVIEW_SCORE_VALUE = /^(?:\d+(?:\.\d+)?(?=$|[\s:\/.)\u2013-])|(?:yes|no)[.!]?$)/i;
+
+/* A point is one contiguous slice of the clipboard. A form separates its
+   title and comment; only its labels, byline and date are chrome. */
+function replyPoints(text) {
+  if (typeof text !== 'string' || !text.trim()) return [];
+  var points = [], lines = reviewLines(text);
+  function stripLabel(line, prefix) {
+    line.text = line.text.slice(prefix.length);
+    line.start += prefix.length;
+  }
+  function readBody(first, end) {
+    var item = null, last = null, pending = -1, listIndent = null, previous = '';
+    for (var i = first; i < end; i++) {
+      var l = lines[i], body = l.text.trim();
+      if (!body) { item = null; listIndent = null; previous = ''; continue; }
+      var start = l.start + l.text.search(/\S/), stop = start + body.length;
+      if (!REVIEW_WORD.test(body)) {
+        if (last) last.end = stop;
+        else if (pending < 0) pending = start;
+        continue;
+      }
+      var marker = REVIEW_ITEM.exec(l.text);
+      var beginsItem = marker && (listIndent === null || marker[1].length <= listIndent);
+      if (!item || beginsItem || (!/^>/.test(body) && newReviewStatement(l.text, previous) &&
+          (listIndent === null || reviewSentenceEnded(previous)))) {
+        item = { start: pending >= 0 ? pending : start, end: stop };
+        points.push(item);
+        pending = -1;
+        listIndent = marker ? marker[1].length : null;
+      }
+      item.end = stop;
+      last = item;
+      previous = body;
+    }
+  }
+  function readForm(first, end) {
+    while (first < end && !lines[first].text.trim()) first++;
+    if (first === end) return;
+    var comment = first, title = /^\s*Title[:：][ \t]*/i.exec(lines[first].text);
+    if (title) {
+      while (comment < end && !/^\s*Comment[:：]/i.test(lines[comment].text)) comment++;
+      if (comment === end) { readBody(first, end); return; }
+      stripLabel(lines[first], title[0]);
+      var start = lines[first].start, endTitle = lines[comment].start;
+      var titleText = text.slice(start, endTitle), value = titleText.trim();
+      if (REVIEW_WORD.test(value)) {
+        start += titleText.search(/\S/);
+        points.push({ start: start, end: start + value.length });
+      }
+    }
+    var label = /^\s*Comment[:：][ \t]*/i.exec(lines[comment].text);
+    if (label) stripLabel(lines[comment], label[0]);
+    readBody(comment, end);
+  }
+  var first = 0;
+  for (var h = 0; h + 1 < lines.length; h++) {
+    if (!/^Official Comment by (?:Reviewer|Area Chair) [\w-]+$/i.test(lines[h].text.trim()) ||
+        !/^\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}, \d{2}:\d{2}$/.test(lines[h + 1].text.trim())) continue;
+    readForm(first, h);
+    first = h + 2;
+    h++;
+  }
+  readForm(first, lines.length);
+  points.forEach(function (p, i) {
+    p.text = text.slice(p.start, p.end);
+    p.excerpt = p.text;
+    p.label = 'C' + (i + 1);
+    p.letter = 'C';
+    p.field = 'Reply 1';
+    p.reply = true;
+  });
+  return points;
+}
+
+function reviewRounds(text, posts) {
+  var positions = [], cuts = [], unplaced = -1;
+  posts.forEach(function (p, i) {
+    var end = matchReviewCut(text, p.review);
+    positions.push(end);
+    if (end < 0) { if (unplaced < 0) unplaced = i; }
+    else if (cuts.indexOf(end) < 0) cuts.push(end);
+  });
+  cuts.sort(function (a, b) { return a - b; });
+  var firstEnd = cuts.length ? cuts[0] : text.length, prefix = text.slice(0, firstEnd);
+  var tail = posts.length ? proposeReviewCut(prefix) : null;
+  var original = reviewPoints(tail ? prefix.slice(0, tail.end) : prefix);
+  var points = original.points, maxC = '0';
+  points.forEach(function (p) {
+    var digits = p.label.slice(1);
+    if (p.letter === 'C' && (digits.length > maxC.length || (digits.length === maxC.length && digits > maxC))) maxC = digits;
+  });
+  function addReply(start, end, field) {
+    replyPoints(text.slice(start, end)).forEach(function (p) {
+      /* Reviewers can supply a label beyond Number's exact integer range. */
+      var k = maxC.length;
+      while (k && maxC.charAt(k - 1) === '9') k--;
+      var head = k ? maxC.slice(0, k - 1) + (+maxC.charAt(k - 1) + 1) : '1';
+      maxC = head + maxC.slice(k).replace(/9/g, '0');
+      p.label = 'C' + maxC;
+      p.field = field;
+      p.start += start;
+      p.end += start;
+      points.push(p);
+    });
+  }
+  if (tail) addReply(tail.reply, firstEnd, 'After the review');
+  cuts.forEach(function (start, i) {
+    addReply(start, i + 1 < cuts.length ? cuts[i + 1] : text.length, 'Reply ' + (i + 1));
+  });
+  return { points: points, reviewer: original.reviewer, cuts: cuts, positions: positions, unplaced: unplaced };
+}
+
 /* For each point, how the draft answers it: {label, status, start, end}:
    'labelled' when a part of the draft carries the label (start/end: that
    part), 'quoted' when the draft repeats the point's opening words (the
    quote), else 'missing' (no part labelled so: perhaps answered in other
    words, so the page never says unanswered). */
 function reviewCoverage(points, draft) {
+  if (!points || !points.length) return [];
   draft = typeof draft === 'string' ? draft : '';
   if (/\r/.test(draft)) {
     /* Marked locates LF text. Translate both ends of its half-open ranges. */
@@ -7413,36 +7650,160 @@ function reviewCoverage(points, draft) {
   }
   /* A distinctive opening allows an abbreviated quote. If several points
      share it, only their full text distinguishes the corresponding answers. */
-  var counts = Object.create(null);
-  var needles = (points || []).map(function (p) {
-    var full = p.text.replace(/[*_`]/g, '').replace(/[\s>]+/g, ' ').trim().toLowerCase();
-    var opening = full.slice(0, 40).trim();
-    counts[opening] = (counts[opening] || 0) + 1;
-    return { full: full, opening: opening };
+  var counts = Object.create(null), replyShared = Object.create(null);
+  var needles = points.map(function (p) {
+    var words = p.reply ? replyQuoteText(p) : p.text;
+    var full = reviewNeedle(words), openings = [];
+    function add(s) {
+      var opening = s.slice(0, 40).trim();
+      if (opening && openings.indexOf(opening) < 0) {
+        openings.push(opening);
+        counts[opening] = (counts[opening] || 0) + 1;
+      }
+    }
+    var strict = [];
+    if (p.reply) {
+      /* A numeric list marker is not the first sentence of its item. A reply
+         point is quoted by a **whole** sentence, compared exactly (only
+         emphasis and code markers dropped): an opening it shares with
+         another question, or an identifier that differs by an underscore,
+         answered the wrong point (codex-recheck-316, R4 and R5). */
+      var marker = REVIEW_ITEM.exec(words);
+      var prose = marker && words.slice(marker[0].length).trim() ? words.slice(marker[0].length) : words;
+      replySentences(prose).forEach(function (s) {
+        var needle = reviewNeedle(s);
+        /* A fragment of three words or fewer ("Jenner et al.", "Thank
+           you.") is no evidence: it stands in other sentences too
+           (codex-confirm-316). A point with no longer sentence is quoted
+           whole (below). */
+        if (!needle || openings.indexOf(needle) >= 0 || needle.split(' ').length < 4) return;
+        openings.push(needle);
+        strict.push(strictReplyNeedle(s));
+      });
+      if (!openings.length && reviewNeedle(prose)) {
+        openings.push(reviewNeedle(prose));
+        strict.push(strictReplyNeedle(prose));
+      }
+      strict.forEach(function (k) { replyShared[k] = (replyShared[k] || 0) + 1; });
+    } else add(full);
+    return { full: full, openings: openings, strict: strict };
   });
-  return (points || []).map(function (p, index) {
-    var part = labels[p.label];
+  return points.map(function (p, index) {
+    var part = !p.reply && labels[p.label];
     if (part) return { label: p.label, status: 'labelled', start: part.start, end: part.end };
-    var needle = needles[index], probe = counts[needle.opening] > 1 ? needle.full : needle.opening;
-    var hit = probe ? flat.indexOf(probe) : -1;
-    /* A point this short ("Runtime", "Why no data?") counts as quoted only
-       as a whole word inside a quote: in prose it is a coincidence. */
-    if (probe.length < 15) {
-      while (hit >= 0 && ((hit && REVIEW_WORD.test(flat.charAt(hit - 1)) && REVIEW_WORD.test(probe.charAt(0))) ||
-          (REVIEW_WORD.test(probe.slice(-1)) && REVIEW_WORD.test(flat.charAt(hit + probe.length))) || !quoted[at[hit]])) {
+    var needle = needles[index];
+    for (var j = 0; j < needle.openings.length; j++) {
+      var opening = needle.openings[j], probe = p.reply || counts[opening] <= 1 ? opening : needle.full;
+      /* A sentence two reply points share answers neither. */
+      if (p.reply && replyShared[needle.strict[j]] > 1) continue;
+      var hit = flat.indexOf(probe);
+      while (hit >= 0) {
+        var start = at[hit], end = at[hit + probe.length - 1] + 1;
+        var inside = true;
+        if (p.reply) {
+          for (var q = start; q < end; q++) if (!quoted[q]) { inside = false; break; }
+          /* Markers right outside the match belong to it (`**Why** ...`). */
+          var s0 = start, e0 = end;
+          while (s0 > 0 && /[*_`]/.test(draft.charAt(s0 - 1))) s0--;
+          while (e0 < draft.length && /[*_`]/.test(draft.charAt(e0))) e0++;
+          if (inside && strictReplyNeedle(draft.slice(s0, e0)) !== needle.strict[j]) inside = false;
+        }
+        if (inside && (probe.length >= 15 || (quoted[start] &&
+            !(hit && REVIEW_WORD.test(flat.charAt(hit - 1)) && REVIEW_WORD.test(probe.charAt(0))) &&
+            !(REVIEW_WORD.test(probe.slice(-1)) && REVIEW_WORD.test(flat.charAt(hit + probe.length)))))) {
+          return { label: p.label, status: 'quoted', start: start, end: end };
+        }
         hit = flat.indexOf(probe, hit + 1);
       }
     }
-    if (hit >= 0) return { label: p.label, status: 'quoted', start: at[hit], end: at[hit + probe.length - 1] + 1 };
     return { label: p.label, status: 'missing', start: -1, end: -1 };
   });
 }
 
-/* A point as a quote to answer under: "> **W2.** its text", on one line
-   (the reviewer's line breaks and nested bullets would start a list inside
-   the quote). */
+function reviewNeedle(s) {
+  return s.replace(/[*_`]/g, '').replace(/[\s>]+/g, ' ').trim().toLowerCase();
+}
+/* Like reviewNeedle, but only balanced emphasis and code markers go
+   (`**why**`, `_why_`, a code span's backticks); a marker that is part of
+   the text stays: `test_set` is not `testset`, `TIE*` is not `TIE`
+   (codex-recheck-316 R4, codex-confirm-316 case 4). */
+function strictReplyNeedle(s) {
+  var t = String(s), prev;
+  do {
+    prev = t;
+    t = t.replace(/(^|[^\p{L}\p{N}*_`])(\*{1,3}|_{1,3}|`+)(?=\S)([^\n]*?\S)\2(?![\p{L}\p{N}])/gu, '$1$3');
+  } while (t !== prev);
+  /* A separator line (`***`, `___`, a code fence) holds no word. */
+  return t.replace(/[\s>]+/g, ' ').replace(/(^| )[*_`~=#-]+(?= |$)/g, '$1').replace(/ +/g, ' ').trim().toLowerCase();
+}
+/* The sentences of a reply point, not split after an abbreviation or an
+   initial ("Jenner et al. were", "e.g. the", "Fig. 3", "J. Smith"). */
+function replySentences(text) {
+  var parts = String(text).replace(/([.!?]["')\]]*)\s+|([。？！])\s*/g, '$1$2\n').split('\n'), out = [];
+  parts.forEach(function (s) {
+    if (out.length && /(?:\bet al|\be\.g|\bi\.e|\bvs|\bcf|\bfigs?|\beqs?|\bsecs?|\btabs?|\bno|\bapprox|\bresp|(?:^|\s)[A-Z])\.$/i.test(out[out.length - 1])) {
+      out[out.length - 1] += ' ' + s;
+    } else out.push(s);
+  });
+  return out;
+}
+function skipKey(p) {
+  var needle = p.text.trim().replace(/\s+/g, ' ').toLowerCase();
+  return needle.length + '-' + reviewHash(needle);
+}
+/* A caller can retain one cache per draft. Draft edits need only the draft's
+   coverage: a post and the points visible at its cut rarely change. */
+function reviewProgress(review, draft, posts, skipped, cache) {
+  review = typeof review === 'string' ? review : '';
+  posts = posts || [];
+  skipped = skipped || [];
+  cache = cache || {};
+  var positionsKey = JSON.stringify(posts.map(function (p) { return p.review || null; }));
+  if (cache.review !== review || cache.positionsKey !== positionsKey) {
+    cache.rounds = reviewRounds(review, posts);
+    cache.review = review;
+    cache.positionsKey = positionsKey;
+  }
+  var r = cache.rounds, points = r.points, status = reviewCoverage(points, draft);
+  var newestCut = r.positions[posts.length - 1];
+  if (newestCut >= 0 && !postedChanged(draft, posts)) {
+    points.forEach(function (p, i) {
+      if (p.end > newestCut) status[i] = { label: p.label, status: 'missing', start: -1, end: -1 };
+    });
+  }
+  var previous = cache.posts || [], next = [];
+  posts.forEach(function (post, k) {
+    if (r.unplaced >= 0 && k >= r.unplaced) return;
+    var eligible = points.filter(function (p) { return p.end <= r.positions[k]; });
+    var key = JSON.stringify(eligible.map(function (p) { return [p.label, p.text, !!p.reply]; }));
+    var entry = previous[k];
+    if (!entry || entry.text !== post.text || entry.key !== key) {
+      entry = { text: post.text, key: key, status: reviewCoverage(eligible, post.text.trim()) };
+    }
+    next[k] = entry;
+    entry.status.forEach(function (c, i) {
+      if (c.status !== 'missing' && (status[i].status === 'missing' || status[i].status === 'posted')) {
+        status[i] = { label: c.label, status: 'posted', post: k, start: -1, end: -1 };
+      }
+    });
+  });
+  cache.posts = next;
+  status.forEach(function (c, i) {
+    if (c.status === 'missing' && skipped.indexOf(skipKey(points[i])) >= 0) c.status = 'skipped';
+  });
+  return { points: points, status: status, reviewer: r.reviewer, cuts: r.cuts, positions: r.positions, unplaced: r.unplaced };
+}
+
+function replyQuoteText(p) {
+  /* A leading separator such as a code fence could hide the quoted sentence.
+     It still belongs to the point shown in Review. */
+  var lines = reviewLines(p.text);
+  for (var i = 0; i < lines.length; i++) if (REVIEW_WORD.test(lines[i].text)) return p.text.slice(lines[i].start);
+  return p.text;
+}
+/* Put the point on one line so nested bullets keep their place inside the quote. */
 function reviewQuote(p) {
-  return '> **' + p.label + '.** ' + p.text.replace(/\s+/g, ' ').trim();
+  return '> ' + (p.reply ? '' : '**' + p.label + '.** ') + (p.reply ? replyQuoteText(p) : p.text).replace(/\s+/g, ' ').trim();
 }
 /* The labels of the points no part of the draft answers yet, each on its own
    paragraph, with the point's first sentence quoted when `quotes`: the
@@ -7451,7 +7812,8 @@ function reviewSkeleton(points, coverage, quotes) {
   var out = [];
   (points || []).forEach(function (p, i) {
     if (coverage && coverage[i] && coverage[i].status !== 'missing') return;
-    out.push(quotes ? '> **' + p.label + '.** ' + p.excerpt : '**' + p.label + '.** ');
+    if (p.reply) out.push(reviewQuote(p));
+    else out.push(quotes ? '> **' + p.label + '.** ' + p.excerpt : '**' + p.label + '.** ');
   });
   return out;
 }
@@ -7980,11 +8342,14 @@ function draftReadiness(text, opts) {
   if (typeof opts.review === 'string' && opts.review.trim()) {
     /* A review with no points the review view can find: {0, 0}, unlike no
        review at all (null). */
-    var rp = reviewPoints(opts.review), covered = 0;
-    if (rp.points.length) {
-      reviewCoverage(rp.points, posted).forEach(function (c) { if (c.status !== 'missing') covered++; });
-    }
+    var rp = reviewProgress(opts.review, posted, opts.posts, opts.skipped, opts.reviewCache), covered = 0, skips = 0;
+    rp.status.forEach(function (c) {
+      if (c.status !== 'missing') covered++;
+      if (c.status === 'skipped') skips++;
+    });
     coverage = { covered: covered, total: rp.points.length };
+    if (skips) coverage.skipped = skips;
+    if (rp.unplaced >= 0) coverage.unplaced = rp.unplaced + 1;
   }
   /* A draft shows at most 30 identity cards; analyze counts every match. */
   if (typeof res.identityCount === 'number' && res.identityCount > identity) identity = res.identityCount;
@@ -7993,8 +8358,8 @@ function draftReadiness(text, opts) {
     if (p.kind === 'will') promises.will++;
     else if (p.kind === 'done') promises.done++;
   });
-  var ready = !over && hazards.err === 0 && placeholders === 0 && identity === 0 &&
-    (!coverage || coverage.covered === coverage.total); /* {0, 0} counts as answered */
+  var ready = chars > 0 && !over && hazards.err === 0 && placeholders === 0 && identity === 0 &&
+    (!coverage || (!coverage.unplaced && coverage.covered === coverage.total));
   return {
     chars: chars,
     limit: limit,
@@ -8539,6 +8904,8 @@ function pendingKey(key) { return key + '-pending'; }
    keeps no data for the page holds posts in memory (`postedMem`), where no
    other window shares them. */
 var POSTED_PREFIX = 'rebuttal-bench-posted-';
+var NOANSWER_PREFIX = 'rebuttal-bench-noanswer-';
+var noAnswerMem = Object.create(null), copiedReviews = Object.create(null), editedReviews = Object.create(null);
 var postedMem = Object.create(null);
 var lastCopied = null;      /* {draftId, from, text, kind: 'source' | 'compact'} */
 var lastCompactCopy = null; /* latest Copy compact in this window */
@@ -8558,6 +8925,9 @@ function readPosted(id) {
   if (list.length && id === draftMeta.active) openPostsSeen = { id: id, posts: list };
   return list;
 }
+/* readPosted also remembers the open draft's last seen list for recovery.
+   Edit a separate copy so a refused write cannot leak into that snapshot. */
+function editablePosts(id) { return parsePosted({ posts: readPosted(id) }); }
 /* True when stored; false when storage refused it, and then nothing changed. */
 function writePosted(id, posts) {
   var key = postedKey(id), list = parsePosted({ posts: posts });
@@ -8595,6 +8965,7 @@ function refreshPostedViews(changedId) {
   if (!draftReady) return;
   renderDraftTabs();
   renderPromises();
+  if (!changedId || reviewFor === changedId) renderReview();
   renderReady();
   if (postedDialog && !postedDialog.hidden && (!changedId || postedFor === changedId)) renderPostedDialog();
   if (historyDialog && !historyDialog.hidden && !compareView.hidden && (!changedId || historyFor === changedId)) {
@@ -8605,6 +8976,10 @@ window.addEventListener('storage', function (e) {
   /* Posts are read from storage at every use: an event only redraws. */
   if (e.key === null) refreshPostedViews(null);
   else if (e.key.indexOf(POSTED_PREFIX) === 0) refreshPostedViews(e.key.slice(POSTED_PREFIX.length));
+  else if (e.key.indexOf(NOANSWER_PREFIX) === 0 && draftReady) {
+    if (e.key === NOANSWER_PREFIX + reviewFor) renderReview();
+    renderReady();
+  }
 });
 window.addEventListener('pageshow', function (e) {
   if (e.persisted) refreshPostedViews(null);
@@ -9327,7 +9702,7 @@ function openPostedCompare(post) {
   var posts = readPosted(draftMeta.active);
   var i = typeof post === 'number' ? (posts[post] ? post : -1) : post ? postIndex(posts, post) : -1;
   if (i < 0) {
-    renderPromises();
+    refreshPostedViews(draftMeta.active);
     showToast('That post is no longer recorded for this draft.');
     return;
   }
@@ -9351,7 +9726,8 @@ function renderReady() {
   if (!draftReady || !readyBox.open) return;
   var drafts = openPaperDrafts(), limit = openLimit(), analyzeOpts = pageAnalyzeOptions();
   var venue = analyzeOpts.venue, idKey = identityText, aKey = venue + '\0' + idKey;
-  var next = Object.create(null), html = '', readyCount = 0, postedCount = 0, otherCount = 0;
+  var next = Object.create(null), html = '', readyCount = 0, postedCount = 0, emptyCount = 0, otherCount = 0;
+  var openPosted = false;
   drafts.forEach(function (d) {
     var text = shownDraftText(d.id), active = d.id === draftMeta.active;
     if (text === null) {
@@ -9364,34 +9740,48 @@ function renderReady() {
       return;
     }
     var posts = readPosted(d.id), hasPosts = posts.length > 0;
-    var newestPostText = hasPosts ? posts[posts.length - 1].text : null;
+    var skipped = readSkipped(d.id), roundsKey = JSON.stringify([posts, skipped]);
     var changed = hasPosts && postedChanged(text, posts);
     var review = draftReviewText(d.id);
     var entry = readyByDraft[d.id];
     if (!entry || entry.text !== text || entry.review !== review || entry.venue !== venue ||
-        entry.idKey !== idKey || entry.limit !== limit || entry.newestPostText !== newestPostText) {
+        entry.idKey !== idKey || entry.limit !== limit || entry.roundsKey !== roundsKey) {
       var shared = active && lastAnalysis && analyzedText === text && lastAnalysisKey === aKey ? lastAnalysis : null;
+      var cache = entry ? entry.cache : {};
       entry = {
-        text: text, review: review, venue: venue, idKey: idKey, limit: limit, newestPostText: newestPostText,
-        r: draftReadiness(text, { limit: limit, review: review, analyze: analyzeOpts, analysis: shared })
+        text: text, review: review, venue: venue, idKey: idKey, limit: limit, roundsKey: roundsKey, cache: cache,
+        r: draftReadiness(text, { limit: limit, review: review, posts: posts, skipped: skipped, reviewCache: cache,
+          analyze: analyzeOpts, analysis: shared })
       };
     }
     next[d.id] = entry;
     var r = entry.r, parts = [];
-    if (hasPosts && !changed) {
+    var cov = r.coverage, coverageHtml = '', open = cov ? cov.total - cov.covered : 0;
+    if (cov) {
+      coverageHtml = '<span class="ready-item' + (open || cov.unplaced ? ' warn' : '') + '">' +
+        (cov.total ? cov.covered + '/' + cov.total : 'no points') +
+        (cov.skipped ? ', ' + cov.skipped + ' no answer needed' : '') +
+        (cov.unplaced ? ', place post ' + cov.unplaced + ' in Review' : '') + '</span>';
+    }
+    if (r.chars && hasPosts && !changed) {
       postedCount++;
+      var incomplete = open || (cov && cov.unplaced);
+      if (incomplete) openPosted = true;
       var lastPost = posts[posts.length - 1];
       parts.push('<span class="ready-item">' +
         (r.limit > 0 ? fmt(r.chars) + ' / ' + fmt(r.limit) : fmt(r.chars)) + '</span>');
-      parts.push('<span class="ready-item ok" aria-label="Posted" title="' +
-        escAttr('Posted ' + versionTime(lastPost.at) + ' (post ' + posts.length + ')') + '">posted</span>');
+      parts.push('<span class="ready-item ' + (incomplete ? 'warn' : 'ok') + '" title="' +
+        escAttr('Posted ' + versionTime(lastPost.at) + ' (post ' + posts.length + ')') + '">posted' +
+        (open ? ', ' + open + ' open' : '') + '</span>');
+      if (coverageHtml) parts.push(coverageHtml);
       html += '<button type="button" class="section ready-row" data-draft="' + escAttr(d.id) + '" data-posted="1"' +
         (active ? ' aria-current="true"' : '') + ' title="' + escAttr('Open ' + d.name) + '">' +
         '<span class="name">' + escHtml(d.name) + '</span>' +
         '<span class="ready-meta">' + parts.join('') + '</span></button>';
       return;
     }
-    otherCount++;
+    if (r.chars) otherCount++;
+    else { emptyCount++; parts.push('<span class="ready-item">empty</span>'); }
     if (r.ready) readyCount++;
     parts.push('<span class="ready-item' + (r.over ? ' err' : '') + '">' +
       (r.limit > 0 ? fmt(r.chars) + ' / ' + fmt(r.limit) : fmt(r.chars)) + '</span>');
@@ -9399,8 +9789,7 @@ function renderReady() {
     if (r.hazards.warn) parts.push('<span class="ready-item warn">' + fmt(r.hazards.warn) + (r.hazards.warn === 1 ? ' warning' : ' warnings') + '</span>');
     if (r.placeholders) parts.push('<span class="ready-item warn">' + fmt(r.placeholders) + (r.placeholders === 1 ? ' placeholder' : ' placeholders') + '</span>');
     if (r.identity) parts.push('<span class="ready-item err">' + fmt(r.identity) + (r.identity === 1 ? ' identity match' : ' identity matches') + '</span>');
-    if (r.coverage && !r.coverage.total) parts.push('<span class="ready-item" title="The review view finds no points in this draft’s review">no points</span>');
-    else if (r.coverage) parts.push('<span class="ready-item' + (r.coverage.covered < r.coverage.total ? ' warn' : '') + '">' + r.coverage.covered + '/' + r.coverage.total + '</span>');
+    if (coverageHtml) parts.push(coverageHtml);
     if (r.promises.will) parts.push('<span class="ready-item">' + fmt(r.promises.will) + ' to do</span>');
     if (changed) parts.push('<span class="ready-item warn">changed since posted</span>');
     parts.push(r.ready
@@ -9413,10 +9802,12 @@ function renderReady() {
   });
   readyByDraft = next;
   if (readyHtml !== html) { setListHtml(readyList, html); readyHtml = html; }
-  readySum.textContent = otherCount > 0
-    ? readyCount + ' of ' + otherCount + ' ready' + (postedCount ? ', ' + postedCount + ' posted' : '')
-    : postedCount > 0 ? postedCount + ' posted' : '0 of 0 ready';
-  readySum.classList.toggle('zero', postedCount > 0 ? (otherCount > 0 && readyCount < otherCount) : (!otherCount || readyCount < otherCount));
+  var totals = [];
+  if (otherCount || (!postedCount && !emptyCount)) totals.push(readyCount + ' of ' + otherCount + ' ready');
+  if (postedCount) totals.push(postedCount + ' posted');
+  if (emptyCount) totals.push(emptyCount + ' empty');
+  readySum.textContent = totals.join(', ');
+  readySum.classList.toggle('zero', openPosted || readyCount < otherCount || (!postedCount && !otherCount));
 }
 
 function refreshReviewerCards() {
@@ -10038,6 +10429,9 @@ function deleteDraft(id) {
   dropHistory(id);
   fallbackDel(reviewKey(id)); /* after openDraft, which saves the review of the draft left */
   dropPosted(id);
+  dropSkipped(id);
+  delete copiedReviews[id];
+  delete editedReviews[id];
   if (lastCopied && lastCopied.draftId === id) lastCopied = null;
   if (lastCompactCopy && lastCompactCopy.draftId === id) lastCompactCopy = null;
   retryLocalWrites(); /* space just freed */
@@ -10544,6 +10938,10 @@ function pruneHistory() {
   Object.keys(postedMem).forEach(function (id) {
     if (id !== draftMeta.active && gone(id)) delete postedMem[id];
   });
+  prefixedKeys(NOANSWER_PREFIX).map(function (k) { return k.slice(NOANSWER_PREFIX.length); })
+    .concat(Object.keys(noAnswerMem)).forEach(function (id) {
+      if (id !== draftMeta.active && gone(id)) dropSkipped(id);
+    });
 }
 function prefixedKeys(prefix) {
   var keys = [];
@@ -10842,7 +11240,18 @@ document.getElementById('compareBack').addEventListener('click', function () {
 var restoreSeq = 0; /* each restore, and each draft switch, gets a new number */
 var editSeq = 0;    /* each change of the editor's text, an undo included (setSourceText counts too:
                        its fallback assignment fires no input event) */
-onEditor('input', function () { editSeq++; });
+/* `steady`: the Review box held the same text at every edit since this
+   window last recorded a post for the draft. A copy places its post by
+   itself only then: an answer corrected after a reply was pasted below the
+   review would otherwise take that reply for part of the review it answered
+   (codex-confirm-316, case 3). Recording a post starts the next round. */
+function rememberEditorEdit() {
+  editSeq++;
+  if (!draftReady || ta.readOnly) return;
+  var id = draftMeta.active, box = draftReviewText(id), prev = editedReviews[id];
+  editedReviews[id] = { box: box, text: ta.value, steady: !prev || (prev.steady && prev.box === box) };
+}
+onEditor('input', rememberEditorEdit);
 function restoreVersion(v) {
   if (!v || !draftReady || ta.readOnly) return;
   var id = draftMeta.active, key = draftKey;
@@ -11397,8 +11806,13 @@ postedMarkBtn.addEventListener('click', function () {
     return;
   }
   var at = current.length ? Math.max(Date.now(), current[current.length - 1].at + 1) : Date.now();
-  var next = current.concat([{ at: at, text: chosen }]);
+  var recorded = { at: at, text: chosen }, copied = copiedReviews[postedFor];
+  if (copied && copied.text === chosen && matchReviewCut(draftReviewText(postedFor), copied.cut) >= 0) {
+    recorded.review = copied.cut;
+  }
+  var next = current.concat([recorded]);
   if (!writePosted(postedFor, next)) { showToast(POSTED_FULL); renderPostedDialog(); return; }
+  delete editedReviews[postedFor]; /* the next round's edits start steady again */
   postedNudge = false;
   refreshPostedViews(postedFor);
   showToast('Recorded post ' + next.length + '.');
@@ -11432,14 +11846,15 @@ postedReplaceBtn.addEventListener('click', function () {
   if (target.text.trim() === chosen) { updatePostedPreview(); return; }
   if (target.text.trim() !== ta.value.trim() && !keepPostText(target.text, 'post ' + current.length)) return;
   /* Asking may have taken a while: another window's change since wins. */
-  current = readPosted(postedFor);
+  current = editablePosts(postedFor);
   if (postedDialog.hidden || postedFor !== draftMeta.active || !current.length || postIndex(current, target) !== current.length - 1) {
     showToast('Another window changed the recorded posts: check the list and try again.');
     renderPostedDialog();
     return;
   }
   var at = current.length > 1 ? Math.max(Date.now(), current[current.length - 2].at + 1) : Date.now();
-  current[current.length - 1] = { at: at, text: chosen };
+  current[current.length - 1].at = at;
+  current[current.length - 1].text = chosen;
   if (!writePosted(postedFor, current)) { showToast(POSTED_FULL); renderPostedDialog(); return; }
   postedNudge = false;
   refreshPostedViews(postedFor);
@@ -11467,12 +11882,14 @@ postedDialog.addEventListener('click', function (e) {
     var rIdx = Number(remBtn.getAttribute('data-posted-remove')), rTarget = postedShown[rIdx];
     if (!rTarget) return;
     var num = rIdx + 1;
+    if (marksReplyStart(postedFor, rTarget)) return;
     if (!window.confirm('Remove post ' + num + ' (' + versionTime(rTarget.at) + ')?')) return;
     if (postedDialog.hidden || postedFor !== draftMeta.active) return;
     if (postIndex(readPosted(postedFor), rTarget) < 0) { showToast('That post is no longer there: the list was refreshed.'); renderPostedDialog(); return; }
+    if (marksReplyStart(postedFor, rTarget)) return;
     if ((ta.readOnly || rTarget.text.trim() !== ta.value.trim()) && !keepPostText(rTarget.text, 'post ' + num)) return;
     /* The list as stored now, so another window's change to another post stays. */
-    var list = readPosted(postedFor), match = postIndex(list, rTarget);
+    var list = editablePosts(postedFor), match = postIndex(list, rTarget);
     if (postedDialog.hidden || postedFor !== draftMeta.active || match < 0) {
       showToast('That post is no longer there: the list was refreshed.');
       renderPostedDialog();
@@ -11484,6 +11901,23 @@ postedDialog.addEventListener('click', function (e) {
     showToast('Removed post ' + num + '.');
   }
 });
+/* A placed post with a later placed post below it marks where a reply
+   starts: removed, the review would run on into that reply and read its
+   question as part of an answered point (codex-recheck-316, R3). Says so and
+   returns true when it refuses. */
+function marksReplyStart(id, post) {
+  var box = draftReviewText(id), posts = readPosted(id), i = postIndex(posts, post);
+  var at = i >= 0 ? matchReviewCut(box, posts[i].review) : -1;
+  if (at < 0) return false;
+  for (var k = i + 1; k < posts.length; k++) {
+    if (matchReviewCut(box, posts[k].review) > at) {
+      showToast('Post ' + (i + 1) + ' marks where the reviewer’s reply starts, so it stays while post ' + (k + 1) +
+        ' follows it. Use Replace to correct its text, or remove the later post first.');
+      return true;
+    }
+  }
+  return false;
+}
 document.addEventListener('keydown', function (e) {
   if (e.key === 'Escape' && !postedDialog.hidden) closePostedDialog();
 });
@@ -11759,9 +12193,58 @@ var viewHint = document.getElementById('viewHint'), reviewView = document.getEle
 var reviewSlot = document.getElementById('reviewSlot'), reviewInput = null, reviewBadge = document.getElementById('reviewBadge');
 var reviewStat = document.getElementById('reviewStat'), reviewNote = document.getElementById('reviewNote');
 var reviewList = document.getElementById('reviewList'), skeletonQuote = document.getElementById('skeletonQuote');
+var reviewPlacement = document.getElementById('reviewPlacement'), placementShown = null, movingPost = null;
 var skeletonBtn = document.getElementById('skeletonBtn');
 var reviewFor = null, reviewSaved = '', reviewTimer = null, reviewUnsaved = false;
 var reviewParsed = { text: null, r: null }, reviewCov = [], reviewShown = null;
+
+function readSkipped(id, forWrite) {
+  if (!id) return [];
+  if (!canLocalRead) return (noAnswerMem[id] || []).slice();
+  var raw;
+  try { raw = localStorage.getItem(NOANSWER_PREFIX + id); }
+  catch (e) { if (forWrite) throw e; return []; }
+  if (!raw) return [];
+  try {
+    var record = JSON.parse(raw);
+    if (record && Array.isArray(record.keys)) return record.keys.filter(function (k) { return typeof k === 'string'; });
+  } catch (e) {}
+  return [];
+}
+function dropSkipped(id) {
+  delete noAnswerMem[id];
+  if (canLocalRead) { try { localStorage.removeItem(NOANSWER_PREFIX + id); } catch (e) {} }
+}
+function toggleSkipped(key, pressed) {
+  var id = reviewFor;
+  if (!draftReady || id !== draftMeta.active) return;
+  try {
+    var r = parsedReview(), live = r.points.map(skipKey);
+    var keys = readSkipped(id, true), at = keys.indexOf(key);
+    var offered = live.some(function (k, i) {
+      return k === key && (r.status[i].status === 'missing' || r.status[i].status === 'skipped');
+    });
+    if (!offered || (at >= 0) !== pressed) { renderReview(); renderReady(); return; }
+    if (pressed) keys.splice(at, 1);
+    else {
+      if (keys.length >= 300) {
+        var stale = keys.filter(function (k) { return live.indexOf(k) < 0; })[0];
+        if (!stale) { showToast('All 300 saved choices still match points. Undo one before adding another.'); return; }
+        keys.splice(keys.indexOf(stale), 1);
+      }
+      keys.push(key);
+    }
+    if (!canLocalRead) noAnswerMem[id] = keys;
+    else if (keys.length) localStorage.setItem(NOANSWER_PREFIX + id, JSON.stringify({ keys: keys }));
+    else localStorage.removeItem(NOANSWER_PREFIX + id);
+  } catch (e) {
+    showToast('This browser could not save the choice. Nothing changed.');
+    return;
+  }
+  renderReview();
+  renderReady();
+  if (!canLocalRead) showToast('This choice lasts until you leave this page.');
+}
 
 function reviewKey(id) { return REVIEW_PREFIX + id; }
 function storedReview(id) {
@@ -11795,6 +12278,7 @@ function themeReviewBox() {
    review document, and keep its clipboard conversion on that history too. */
 function loadReviewBox(id) {
   flushReview();
+  movingPost = placementShown = null;
   reviewInput = null;
   reviewFor = id;
   reviewSaved = storedReview(id);
@@ -11827,9 +12311,75 @@ function loadReviewBox(id) {
 }
 function parsedReview() {
   var v = reviewInput ? reviewInput.value : reviewSaved;
-  if (reviewParsed.text !== v) reviewParsed = { text: v, r: reviewPoints(v) };
+  var posts = readPosted(reviewFor), skipped = readSkipped(reviewFor), key = JSON.stringify([posts, skipped]);
+  if (reviewParsed.text !== v || reviewParsed.key !== key || reviewParsed.id !== reviewFor || reviewParsed.draft !== ta.value) {
+    var cache = reviewParsed.id === reviewFor ? reviewParsed.cache : {};
+    reviewParsed = { id: reviewFor, text: v, key: key, posts: posts, draft: ta.value, cache: cache,
+      r: reviewProgress(v, ta.value.trim(), posts, skipped, cache) };
+  }
   return reviewParsed.r;
 }
+
+function renderPlacement(r, posts, box) {
+  var i = movingPost ? postIndex(posts, movingPost) : -1;
+  if (i < 0) { movingPost = null; i = r.unplaced; }
+  /* Proposals start below the cut of the last placed post before this one. */
+  var from = 0;
+  for (var k = 0; k < i; k++) if (r.positions && r.positions[k] > from) from = r.positions[k];
+  var html = '', proposal = box.trim() && (i >= 0 || !posts.length) ? proposeReviewCut(box, from) : null;
+  var opening = proposal ? escHtml(reviewExcerpt(box.slice(proposal.reply), 54)) : '';
+  placementShown = null;
+  if (i >= 0 && box.trim()) {
+    placementShown = { id: reviewFor, post: posts[i], box: box, proposal: proposal };
+    html = 'Post ' + (i + 1) + ' (' + escHtml(versionTime(posts[i].at)) + '): which part of this box did it answer?<div>' +
+      (proposal ? '<button type="button" data-cut="proposal">Up to here: <i>' + opening + '</i> is the reply</button>' : '') +
+      '<button type="button" data-cut="caret">Up to the caret’s line</button>' +
+      '<button type="button" data-cut="all">All of it: the box holds only what this post answered</button>' +
+      (movingPost ? '<button type="button" data-cut="cancel">Cancel</button>' : '') + '</div>';
+  } else if (proposal) {
+    /* A pasted Comment field can already be in the list. Name only text
+       that the original review reader actually omitted. */
+    var unread = replyPoints(box.slice(proposal.reply)).filter(function (p) {
+      return !r.points.some(function (seen) {
+        return seen.start < proposal.reply + p.end && seen.end > proposal.reply + p.start;
+      });
+    });
+    if (unread.length) html = '<i>' + escHtml(reviewExcerpt(unread[0].text, 54)) +
+      '</i> is not read as points. If it is the reviewer’s reply, record your post with Mark posted and place it.';
+  }
+  reviewPlacement.hidden = !html;
+  if (reviewPlacement.innerHTML !== html) reviewPlacement.innerHTML = html;
+}
+reviewPlacement.addEventListener('click', function (e) {
+  var btn = e.target.closest('[data-cut]'), shown = placementShown;
+  if (!btn || !shown || !draftReady || shown.id !== draftMeta.active) return;
+  var box = draftReviewText(shown.id), end = box.length, kind = btn.getAttribute('data-cut');
+  if (kind === 'cancel') {
+    movingPost = null;
+    renderReview();
+    var oldMove = reviewList.querySelector('[data-move="' + postIndex(reviewParsed.posts, shown.post) + '"]');
+    if (oldMove) oldMove.focus();
+    return;
+  }
+  if (box !== shown.box) { renderReview(); return; }
+  if (kind === 'proposal') end = shown.proposal.end;
+  if (kind === 'caret') {
+    if (!reviewInput) return;
+    var caret = reviewInput.selectionDirection === 'backward' ? reviewInput.selectionStart : reviewInput.selectionEnd;
+    end = box.indexOf('\n', caret);
+    if (end < 0) end = box.length;
+  }
+  var cut = reviewFingerprint(box.slice(0, end));
+  if (!cut) { showToast('Place the caret on a line that includes some of the review.'); return; }
+  var posts = editablePosts(shown.id), index = postIndex(posts, shown.post);
+  if (index < 0) { renderReview(); showToast('Another window changed that post. Check the list again.'); return; }
+  posts[index].review = cut;
+  if (!writePosted(shown.id, posts)) { showToast('This browser could not save the divider. Nothing changed.'); return; }
+  movingPost = null;
+  refreshPostedViews(shown.id);
+  var move = reviewList.querySelector('[data-move="' + index + '"]');
+  if (move) move.focus();
+});
 
 function applyView() {
   var review = prefs.view === 'review';
@@ -11868,21 +12418,33 @@ viewPreviewBtn.parentNode.addEventListener('keydown', function (e) {
    shown, the list. Called on every analysis and on every change of the box. */
 function renderReview() {
   var r = parsedReview(), text = ta.value, lead = leadOf(text);
-  reviewCov = r.points.length ? reviewCoverage(r.points, text.trim()).map(function (c) {
-    if (c.start >= 0) { c.start += lead; c.end += lead; }
-    return c;
-  }) : [];
+  var posts = reviewParsed.posts, box = reviewParsed.text;
+  reviewCov = r.status.map(function (c) {
+    if (c.start < 0) return c;
+    return { label: c.label, status: c.status, start: c.start + lead, end: c.end + lead };
+  });
   var open = reviewCov.filter(function (c) { return c.status === 'missing'; }).length;
+  var needsPlacement = r.unplaced >= 0 && !!box.trim();
   reviewBadge.textContent = r.points.length ? (r.points.length - open) + '/' + r.points.length : '';
-  reviewBadge.classList.toggle('open', open > 0);
+  if (needsPlacement) reviewBadge.textContent += (r.points.length ? ', ' : '') + 'open';
+  reviewBadge.classList.toggle('open', open > 0 || needsPlacement);
   reviewShown = text;
   if (reviewView.hidden) return;
   var writable = draftReady && !ta.readOnly;
   skeletonBtn.disabled = !writable || !open;
+  var counts = [], inDraft = 0, skipped = 0, byPost = [];
+  reviewCov.forEach(function (c) {
+    if (c.status === 'skipped') skipped++;
+    else if (c.status === 'posted') byPost[c.post] = (byPost[c.post] || 0) + 1;
+    else if (c.status !== 'missing') inDraft++;
+  });
+  if (inDraft) counts.push(fmt(inDraft) + ' in this draft');
+  byPost.forEach(function (count, k) { counts.push(fmt(count) + ' in post ' + (k + 1)); });
+  if (skipped) counts.push(fmt(skipped) + ' no answer needed');
+  counts.push(fmt(open) + ' open');
   reviewStat.textContent = !reviewParsed.text.trim() ? '' : !r.points.length
     ? 'No points found: the Weaknesses, Questions and Limitations fields hold them.'
-    : fmt(r.points.length) + ' point' + (r.points.length === 1 ? '' : 's') + ', ' +
-      fmt(r.points.length - open) + ' labelled or quoted in the draft' +
+    : fmt(r.points.length) + ' point' + (r.points.length === 1 ? '' : 's') + ': ' + counts.join(', ') +
       (!reviewUnsaved ? '' : canLocalRead ? ' (not saved: this browser’s storage is full)'
         : ' (not saved: this browser keeps no data for this page, so the review lasts until you leave it)');
   /* The review's own reviewer against the tab's name. */
@@ -11903,17 +12465,47 @@ function renderReview() {
       reviewNote.appendChild(name);
     }
   }
-  var html = '';
+  renderPlacement(r, posts, box);
+  var html = '', cutIndex = 0, heading = '';
+  function dividers(before) {
+    while (cutIndex < r.cuts.length && r.cuts[cutIndex] <= before) {
+      var end = r.cuts[cutIndex++], above = box.slice(0, end).trim().split(/\s+/).slice(-8).join(' ');
+      r.positions.forEach(function (pos, k) {
+        if (pos === end) html += '<div class="review-cut">Post ' + (k + 1) + ' answered the review above this line (' +
+          escHtml(above) + '). <button type="button" data-move="' + k + '">Move</button></div>';
+      });
+    }
+  }
   r.points.forEach(function (p, i) {
     var c = reviewCov[i];
-    var status = c.status === 'labelled' ? 'labelled' : c.status === 'quoted' ? 'quoted' : 'no part labelled ' + p.label;
+    dividers(p.start);
+    if (p.reply && p.field !== heading) { heading = p.field; html += '<h3>' + escHtml(heading) + '</h3>'; }
+    var status = c.status;
+    if (status === 'missing') status = p.reply ? 'not quoted' : 'no part labelled ' + p.label;
+    else if (status === 'posted') status = 'answered in post ' + (c.post + 1);
+    else if (status === 'skipped') status = 'no answer needed';
     html += '<div class="rpoint ' + c.status + '"><button type="button" class="rgo" data-i="' + i + '" title="' +
       escHtml(p.field ? p.field + ': ' : '') + escHtml(p.text.slice(0, 600)) + '"><span class="rlabel">' + escHtml(p.label) +
-      '</span><span class="rtext">' + escHtml(p.excerpt) + '</span><span class="rstatus">' + escHtml(status) + '</span></button>' +
-      '<button type="button" class="rquote" data-i="' + i + '"' + (writable ? '' : ' disabled') +
+      '</span><span class="rtext">' + escHtml(p.reply ? p.text : p.excerpt) + '</span><span class="rstatus">' + escHtml(status) + '</span></button>';
+    if (c.status === 'missing' || c.status === 'skipped') {
+      html += '<button type="button" class="rskip" data-key="' + skipKey(p) + '" aria-pressed="' + (c.status === 'skipped') +
+        '" aria-label="No answer needed for ' + escAttr(p.label) + '">No answer needed</button>';
+    }
+    html += '<button type="button" class="rquote" data-i="' + i + '"' + (writable ? '' : ' disabled') +
       ' title="Insert this quote as a separate paragraph">Quote</button></div>';
   });
+  dividers(box.length);
+  var focus = document.activeElement, key = focus && focus.getAttribute('data-key');
+  var row = key && focus.closest('.rpoint'), label = row && row.querySelector('.rlabel').textContent;
   reviewList.innerHTML = html;
+  if (key && row) {
+    var buttons = reviewList.querySelectorAll('.rskip[data-key="' + key + '"]');
+    var same = buttons[0];
+    for (var j = 0; j < buttons.length; j++) {
+      if (buttons[j].closest('.rpoint').querySelector('.rlabel').textContent === label) same = buttons[j];
+    }
+    if (same) same.focus();
+  }
 }
 
 function reviewEdited() {
@@ -11964,7 +12556,7 @@ function insertBlock(block, caret) {
   try { ok = document.execCommand('insertText', false, ins); } catch (x) { ok = false; }
   if (!ok) {
     ta.setRangeText(ins, s, s, 'end');
-    editSeq++;
+    rememberEditorEdit();
     afterSourceChange();
   }
   var at = s + pre.length + (typeof caret === 'number' ? caret : block.length);
@@ -11974,16 +12566,34 @@ function insertBlock(block, caret) {
 }
 
 reviewList.addEventListener('click', function (e) {
-  var btn = e.target.closest('button[data-i]');
+  var btn = e.target.closest('button');
   if (!btn) return;
+  if (btn.hasAttribute('data-key')) {
+    toggleSkipped(btn.getAttribute('data-key'), btn.getAttribute('aria-pressed') === 'true');
+    return;
+  }
+  if (btn.hasAttribute('data-move')) {
+    movingPost = reviewParsed.posts[Number(btn.getAttribute('data-move'))];
+    renderReview();
+    var choice = reviewPlacement.querySelector('button');
+    if (choice) choice.focus();
+    return;
+  }
+  var i = Number(btn.getAttribute('data-i')), shown = reviewCov[i];
+  if (shown && shown.status === 'posted' && btn.classList.contains('rgo')) {
+    openPostedCompare(reviewParsed.posts[shown.post]);
+    return;
+  }
   if (reviewShown !== ta.value) renderReview(); /* drawn for an older text */
-  var r = parsedReview(), i = parseInt(btn.getAttribute('data-i'), 10), p = r.points[i], c = reviewCov[i];
+  var r = parsedReview(), p = r.points[i], c = reviewCov[i];
   if (!p || !c) return;
   if (btn.classList.contains('rquote')) {
     insertBlock(reviewQuote(p));
     return;
   }
   if (c.start < 0) {
+    if (c.status === 'skipped') { showToast('Marked no answer needed. Click the toggle to undo it.'); return; }
+    if (p.reply) { showToast('This reply point has no quote in the draft. Use Quote to insert it.'); return; }
     showToast('No part of this draft is labelled ' + p.label + '. Start your answer with **' + p.label +
       '.**, or insert the point with Quote.');
     return;
@@ -12008,11 +12618,11 @@ skeletonQuote.addEventListener('change', function () {
   savePrefs();
 });
 skeletonBtn.addEventListener('click', function () {
-  if (reviewShown !== ta.value) renderReview();
+  renderReview(); /* include choices and posts saved before their storage events arrive */
   var blocks = reviewSkeleton(parsedReview().points, reviewCov, skeletonQuote.checked);
   if (!blocks.length) { showToast('Every point already has a labelled part or a quote in this draft.'); return; }
   if (insertBlock(blocks.join('\n\n'), blocks[0].length)) {
-    showToast('Inserted ' + blocks.length + ' label' + (blocks.length === 1 ? '' : 's') + '. One ' + UNDO_HINT + ' takes them back.');
+    showToast('Inserted ' + blocks.length + (blocks.length === 1 ? ' point' : ' points') + '. One ' + UNDO_HINT + ' takes them back.');
   }
 });
 
@@ -12212,7 +12822,7 @@ function replaceOne() {
   try { ok = document.execCommand('insertText', false, repl); } catch (e) { ok = false; }
   if (!ok) {
     ta.setRangeText(repl, m.start, m.end, 'end');
-    editSeq++;
+    rememberEditorEdit();
     afterSourceChange();
   }
   var after = m.start + repl.length;
@@ -12380,12 +12990,35 @@ applyCompactBtn.addEventListener('click', function () {
   showToast('Compacted: ' + fmt(r.saved) + ' characters fewer, same rendering. ' + UNDO_HINT + ' undoes it.');
 });
 
-function afterMainCopy(id, src, copied, kind, baseMsg) {
+/* Capture at the click. The clipboard may confirm it after the review changes. */
+var copySequence = 0;
+function copyReviewSnapshot(id) {
+  var box = draftReviewText(id), edited = editedReviews[id], cut = null;
+  if (edited && edited.steady && edited.text === ta.value && edited.box === box) {
+    var posts = readPosted(id), from = 0;
+    for (var i = 0; i < posts.length; i++) {
+      var end = matchReviewCut(box, posts[i].review);
+      if (end < 0) break;
+      from = Math.max(from, end);
+    }
+    if (!proposeReviewCut(box, from)) cut = reviewFingerprint(box);
+  }
+  return { cut: cut, seq: ++copySequence };
+}
+function afterMainCopy(id, src, copied, kind, baseMsg, snapshot) {
+  var trimmed = copied.trim(), previous = copiedReviews[id];
+  if (draftReady && draftById(id) && snapshot) {
+    if (!previous || (previous.text !== trimmed && previous.seq < snapshot.seq)) {
+      copiedReviews[id] = { text: trimmed, cut: snapshot.cut, first: snapshot.seq, seq: snapshot.seq };
+    } else if (previous.text === trimmed) {
+      if (snapshot.seq < previous.first) { previous.cut = snapshot.cut; previous.first = snapshot.seq; }
+      previous.seq = Math.max(previous.seq, snapshot.seq);
+    }
+  }
   if (!draftReady || draftMeta.active !== id || ta.value !== src) return baseMsg;
   var rec = { draftId: id, from: src, text: copied, kind: kind };
   lastCopied = rec;
   if (kind === 'compact') lastCompactCopy = rec;
-  var trimmed = copied.trim();
   var posts = readPosted(id);
   var alreadyNewest = posts.length > 0 && posts[posts.length - 1].text.trim() === trimmed;
   /* The last copy decides: one already recorded ends an earlier copy's reminder. */
@@ -12398,12 +13031,12 @@ function afterMainCopy(id, src, copied, kind, baseMsg) {
 copyCompactBtn.addEventListener('click', function () {
   var r = compactResult(true);
   if (!r) { showToast('Compaction needs Marked and DOMPurify, which did not load'); return; }
-  var id = draftMeta.active, src = ta.value;
+  var id = draftMeta.active, src = ta.value, snapshot = copyReviewSnapshot(id);
   var msg = r.saved > 0
     ? 'Copied the compact form: ' + fmt(r.saved) + ' characters fewer, same rendering'
     : 'Copied (nothing to compact)';
   copyText(r.text, msg, null, function (baseMsg) {
-    return afterMainCopy(id, src, r.text, 'compact', baseMsg);
+    return afterMainCopy(id, src, r.text, 'compact', baseMsg, snapshot);
   });
 });
 
@@ -12423,7 +13056,7 @@ function setSourceText(next, selStart, selEnd) {
     ok = document.execCommand('insertText', false, next);
   } catch (e) { ok = false; }
   if (!ok || ta.value !== next) ta.value = next;
-  editSeq++;
+  rememberEditorEdit();
   clearPostedNudge();
   if (typeof selStart === 'number') {
     try { ta.setSelectionRange(selStart, typeof selEnd === 'number' ? selEnd : selStart); } catch (e) {}
@@ -12672,9 +13305,9 @@ onEditor('scroll', function () {
 });
 
 copyBtn.addEventListener('click', function () {
-  var id = draftMeta.active, src = ta.value;
+  var id = draftMeta.active, src = ta.value, snapshot = copyReviewSnapshot(id);
   copyText(src, 'Copied: paste it straight into OpenReview', null, function (baseMsg) {
-    return afterMainCopy(id, src, src, 'source', baseMsg);
+    return afterMainCopy(id, src, src, 'source', baseMsg, snapshot);
   });
 });
 /* `from`: the button in a dialog that asked for the copy, which keeps the

@@ -6,7 +6,7 @@ const A = loadAnalyzer();
 
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
-test('parsePosted handles garbage, drops bad entries, strips extra fields and sorts stably oldest first', () => {
+test('parsePosted handles garbage, drops bad entries, keeps extra fields and sorts stably oldest first', () => {
   assert.equal(A.POSTS_MAX, 20);
   for (const bad of [null, undefined, '', '{bad', '[]', '{}', 42, true, { posts: 'nope' }, { posts: null }]) {
     assert.deepEqual(plain(A.parsePosted(bad)), []);
@@ -28,21 +28,21 @@ test('parsePosted handles garbage, drops bad entries, strips extra fields and so
     { at: 100, text: 'first' },
     { at: 200, text: 'second-a' },
     { at: 200, text: 'second-b' },
-    { at: 300, text: 'third' },
+    { at: 300, text: 'third', extra: 1 },
   ];
   assert.deepEqual(plain(A.parsePosted(mixed)), expected);
   assert.deepEqual(plain(A.parsePosted(JSON.stringify(mixed))), expected);
 });
 
-test('serializePosted round trips through parsePosted and strips extra properties', () => {
+test('serializePosted round trips through parsePosted with extra properties', () => {
   const posts = [
-    { at: 1000, text: 'First post.', extra: 'drop' },
+    { at: 1000, text: 'First post.', extra: 'keep' },
     { at: 2000, text: 'Second post.' },
   ];
   const json = A.serializePosted(posts);
-  assert.equal(json, '{"posts":[{"at":1000,"text":"First post."},{"at":2000,"text":"Second post."}]}');
+  assert.equal(json, '{"posts":[{"at":1000,"text":"First post.","extra":"keep"},{"at":2000,"text":"Second post."}]}');
   assert.deepEqual(plain(A.parsePosted(json)), [
-    { at: 1000, text: 'First post.' },
+    { at: 1000, text: 'First post.', extra: 'keep' },
     { at: 2000, text: 'Second post.' },
   ]);
   assert.equal(A.serializePosted([]), '{"posts":[]}');

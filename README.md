@@ -69,8 +69,9 @@ leave the browser: they autosave on this device only.
   or anonymity match left, and answers every point of its review; the summary reads *3 of 4
   ready*. MathJax's own TeX errors need a typeset, so they show only for the open draft. Click a
   row to open that draft. A draft unchanged since you recorded its post shows *posted* and is
-  counted apart (*1 of 2 ready, 2 posted*); once you edit it for the next round, its verdict
-  comes back.
+  counted apart (*1 of 2 ready, 2 posted*), with the points of a newer reply still open; once
+  you edit it for the next round, its verdict comes back. An empty draft is never ready and is
+  counted apart too (*2 of 2 ready, 1 empty*).
 - **Editing.** *Find* (Ctrl+F or ⌘F in the editor) searches and replaces in the source, with the
   matches highlighted; one undo takes back *Replace all*. Tick *All drafts* to list the matches
   in every draft of the open paper, up to three per draft with the text around them; click one to
@@ -139,6 +140,18 @@ leave the browser: they autosave on this device only.
   missing labels, optionally with quotes. Each inserts at a paragraph boundary or after the
   paragraph containing the selection's end. One undo restores the draft. Each review has its
   own undo history and stays with its draft in this browser, outside exports, until deletion.
+- **The next round in the same draft.** When the reviewer replies, paste the reply under the
+  review and write your follow-up in the same draft. Each post you record (*Posted*) remembers
+  which part of the review it answered: the page notes it when you copied that text here with
+  *Copy source* or *Copy compact*; otherwise the Review tab asks once (*Up to here* with the
+  reply's opening words, *Up to the caret's line*, *All of it*), and *Move* corrects it. Points
+  a post answered then show *answered in post 1* (a click compares that post with the draft),
+  and the reply's points are listed apart, in full, as C points under *Reply 1*: answer one by
+  quoting any of its sentences as a quote (`> ...`, which *Quote* inserts), or press *No answer
+  needed* (for a thank-you or a score) on it or on any open point; press again to undo. Once a
+  post is recorded, text below the review's last score field is listed too (*After the
+  review*), so a reply is never left out. *Ready to post* counts all of them, so a follow-up
+  can be ready without repeating the rebuttal. These marks stay in this browser.
 - **History and export.** *History* lists earlier versions of the open draft: one is kept before
   *Fix all*, *Apply to source*, *Replace all*, *Clear*, *Load example* and a restore, and one every 10 minutes
   while you edit, of the text the edit replaces (up to 20 per draft, in this browser only). When
