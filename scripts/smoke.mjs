@@ -2330,6 +2330,385 @@ try {
     return readyOk && promisesOk && findOk && focusOk ||
       { readyOk, row: row && row.textContent, promisesOk, findOk, res, focusOk, rebuilt, active: a && a.outerHTML.slice(0, 80) };`);
 
+  /* ---- 3.15 posted copies ---- */
+  await check('Mark posted records the draft, marks the tab, survives reload, shows changed on edit, Compare offers it, and second mark disables re-marking', `
+    const home = draftMeta.active;
+    const pid = createDraft('R1 Posted', 'Round 1 response.');
+    saveDraftMeta(); switchDraft(pid); await wait(40);
+    draftTools.querySelector('[data-act="posted"]').click(); await wait(40);
+    const opened = !postedDialog.hidden && /Nothing recorded yet/.test(postedStatus.textContent);
+    postedMarkBtn.click(); await wait(30);
+    const afterMark1 = readPosted(pid).length === 1 && readPosted(pid)[0].text === 'Round 1 response.' &&
+      postedMarkBtn.disabled === true && /Already recorded as post 1/.test(postedMarkReason.textContent) &&
+      /unchanged since post 1/.test(postedStatus.textContent);
+    closePostedDialog();
+    const tabMark1 = () => draftTabs.querySelector('.dtab[data-id="' + pid + '"] .dpost');
+    const mark1Ok = !!tabMark1() && tabMark1().classList.contains('ok') && tabMark1().textContent === '✓' &&
+      /Posted .* \\(post 1\\)/.test(tabMark1().title) && /Posted/.test(draftTools.querySelector('[data-act="posted"]').textContent);
+    window.__postedHome = home;
+    window.__postedId = pid;
+    return opened && afterMark1 && mark1Ok || { opened, afterMark1, mark1Ok, status: postedStatus.textContent };`);
+  await load();
+  await check('posted mark survives a reload, edits show changed, Compare shows the post, and a second mark updates to post 2', `
+    const pid = draftMeta.active;
+    const markEl = () => draftTabs.querySelector('.dtab[data-id="' + pid + '"] .dpost');
+    const survived = readPosted(pid).length === 1 && !!markEl() && markEl().classList.contains('ok');
+    setSourceText('Round 2 response.', 0); updateAll(); saveDraftNow(); await wait(40);
+    const changedMark = !!markEl() && markEl().classList.contains('changed') && markEl().textContent === '✓*' &&
+      /Changed since post 1/.test(markEl().title);
+    draftTools.querySelector('[data-act="posted"]').click(); await wait(40);
+    const changedStatus = /changed since post 1/.test(postedStatus.textContent) && !postedMarkBtn.disabled;
+    postedList.querySelector('[data-posted-compare="0"]').click(); await wait(40);
+    const cmpOpen = postedDialog.hidden && !historyDialog.hidden && !compareView.hidden &&
+      compareSource.value === 'posted-0' &&
+      !!compareSource.querySelector('optgroup[label="Posted"] option[value="posted-0"]') &&
+      /Post 1 → current draft/.test(compareSummary.textContent) &&
+      compareDiff.querySelector('del') && compareDiff.querySelector('ins');
+    closeHistory(); await wait(20);
+    draftTools.querySelector('[data-act="posted"]').click(); await wait(40);
+    postedMarkBtn.click(); await wait(30);
+    const post2Ok = readPosted(pid).length === 2 && readPosted(pid)[1].text === 'Round 2 response.' &&
+      postedMarkBtn.disabled === true && /Already recorded as post 2/.test(postedMarkReason.textContent) &&
+      /unchanged since post 2/.test(postedStatus.textContent) &&
+      !!markEl() && markEl().classList.contains('ok') && markEl().textContent === '✓';
+    closePostedDialog();
+    return survived && changedMark && changedStatus && cmpOpen && post2Ok ||
+      { survived, changedMark, changedStatus, cmpOpen, post2Ok, summary: compareSummary.textContent };`);
+
+  await check('Replace post 2 and Remove keep differing old text in History and update the tab mark', `
+    const pid = draftMeta.active;
+    setSourceText('Round 2 edited on OpenReview.', 0); updateAll(); saveDraftNow(); await wait(30);
+    draftTools.querySelector('[data-act="posted"]').click(); await wait(40);
+    const repLabel = postedReplaceBtn.textContent === 'Replace post 2' && !postedReplaceBtn.disabled;
+    postedReplaceBtn.click(); await wait(30);
+    const afterRep = readPosted(pid).length === 2 && readPosted(pid)[1].text === 'Round 2 edited on OpenReview.' &&
+      readHistory(pid).some((h) => h.why === 'posted copy' && h.text === 'Round 2 response.') &&
+      draftTabs.querySelector('.dtab[data-id="' + pid + '"] .dpost').classList.contains('ok');
+    closePostedDialog();
+    setSourceText('Round 3 work in progress.', 0); updateAll(); saveDraftNow(); await wait(30);
+    draftTools.querySelector('[data-act="posted"]').click(); await wait(40);
+    window.confirm = () => true;
+    postedList.querySelector('[data-posted-remove="1"]').click(); await wait(30);
+    const afterRem2 = readPosted(pid).length === 1 &&
+      readHistory(pid).some((h) => h.why === 'posted copy' && h.text === 'Round 2 edited on OpenReview.') &&
+      draftTabs.querySelector('.dtab[data-id="' + pid + '"] .dpost').classList.contains('changed');
+    postedList.querySelector('[data-posted-remove="0"]').click(); await wait(30);
+    const afterRem1 = readPosted(pid).length === 0 && localStorage.getItem(postedKey(pid)) === null &&
+      !draftTabs.querySelector('.dtab[data-id="' + pid + '"] .dpost') &&
+      draftTools.querySelector('[data-act="posted"]').textContent === 'Mark posted';
+    closePostedDialog();
+    switchDraft('d1'); deleteDraft(pid); await wait(40);
+    return repLabel && afterRep && afterRem2 && afterRem1 || { repLabel, afterRep, afterRem2, afterRem1 };`);
+
+  await inPage(`
+    window.__pasteHome = draftMeta.active;
+    window.__pasteId = createDraft('Paste Undo', 'Body base');
+    saveDraftMeta(); switchDraft(window.__pasteId); await wait(60);
+    ta.focus(); ta.setSelectionRange(9, 9);`);
+  await typeText(' authored');
+  await inPage(`
+    draftTools.querySelector('[data-act="posted"]').click(); await wait(80);
+    postedChoices.querySelector('input[value="paste"]').click(); await wait(80);
+    postedPasteInput.focus();`);
+  await typeText('  Posted from OpenReview.  ');
+  await inPage(`
+    await wait(40);
+    postedMarkBtn.click(); await wait(40);
+    closePostedDialog(); await wait(40);
+    ta.focus();`);
+  await undo();
+  await check('Mark with pasted text in the iframe trims the paste and leaves the editor and its undo untouched', `
+    const pid = window.__pasteId;
+    const storedOk = readPosted(pid).length === 1 && readPosted(pid)[0].text === 'Posted from OpenReview.';
+    const undoneOwnEdit = ta.value === 'Body base';
+    return storedOk && undoneOwnEdit || { stored: readPosted(pid), value: ta.value };`);
+  await redo();
+  await check('Redo in the editor after iframe paste still restores the editor edit', `
+    const pid = window.__pasteId, home = window.__pasteHome;
+    const redone = ta.value === 'Body base authored';
+    window.confirm = () => true;
+    switchDraft(home); deleteDraft(pid); await wait(40);
+    return redone || { value: ta.value };`);
+
+  await check('Copy source and Copy compact remind to record unrecorded text, preselect in dialog, stay quiet when recorded, and drop nudge on edit', `
+    const home = draftMeta.active;
+    const src = 'Table:\\n\\n| Method | Acc |\\n| --- | --- |\\n| A | 1 |';
+    const cid = createDraft('Copy Remind', src);
+    saveDraftMeta(); switchDraft(cid); await wait(700);
+    let copied = null;
+    Object.defineProperty(navigator, 'clipboard', { configurable: true,
+      value: { writeText: (t) => { copied = t; return Promise.resolve(); } } });
+    copyBtn.click(); await wait(80);
+    const srcToast = toast.textContent;
+    const srcRemind = /^Copied: paste it straight into OpenReview/.test(srcToast) &&
+      /After posting it, click Mark posted to record it\\./.test(srcToast) &&
+      draftTools.querySelector('[data-act="posted"]').classList.contains('nudge');
+    draftTools.querySelector('[data-act="posted"]').click(); await wait(40);
+    const srcPre = selectedPostedChoice() === 'draft' && !draftTools.querySelector('[data-act="posted"]').classList.contains('nudge');
+    closePostedDialog();
+    copyCompactBtn.click(); await wait(80);
+    const cmpToast = toast.textContent;
+    const cmpRemind = /^Copied the compact form:/.test(cmpToast) &&
+      /After posting it, click Mark posted to record it\\./.test(cmpToast) &&
+      draftTools.querySelector('[data-act="posted"]').classList.contains('nudge');
+    draftTools.querySelector('[data-act="posted"]').click(); await wait(40);
+    const cmpPre = !postedCompactOpt.hidden && selectedPostedChoice() === 'compact' && chosenPostedText() === copied.trim();
+    postedMarkBtn.click(); await wait(30);
+    closePostedDialog();
+    copyCompactBtn.click(); await wait(80);
+    const quietToast = toast.textContent;
+    const quietAfterMark = /^Copied the compact form:/.test(quietToast) &&
+      !/Mark posted/.test(quietToast) && !draftTools.querySelector('[data-act="posted"]').classList.contains('nudge');
+    copyBtn.click(); await wait(80);
+    const nudgedAgain = draftTools.querySelector('[data-act="posted"]').classList.contains('nudge');
+    setSourceText(src + ' extra', 0); updateAll(); await wait(30);
+    const clearedOnEdit = !draftTools.querySelector('[data-act="posted"]').classList.contains('nudge');
+    window.confirm = () => true;
+    switchDraft(home); deleteDraft(cid); await wait(40);
+    return srcRemind && srcPre && cmpRemind && cmpPre && quietAfterMark && nudgedAgain && clearedOnEdit ||
+      { srcRemind, srcPre, cmpRemind, cmpPre, quietAfterMark, nudgedAgain, clearedOnEdit, srcToast, cmpToast, quietToast };`);
+
+  await check('Deleting a draft removes its posted key; cross-window deletion prunes closed drafts and keeps the open draft', `
+    const home = draftMeta.active;
+    const dDel = createDraft('Delete With Post', 'Will be deleted.');
+    const dClosed = createDraft('Closed Prune', 'Closed draft deleted elsewhere.');
+    const dOpen = createDraft('Open Keep', 'Open draft deleted elsewhere.');
+    saveDraftMeta();
+    writePosted(dDel, [{ at: 1000, text: 'Will be deleted.' }]);
+    writePosted(dClosed, [{ at: 1000, text: 'Closed draft deleted elsewhere.' }]);
+    writePosted(dOpen, [{ at: 1000, text: 'Open draft deleted elsewhere.' }]);
+    switchDraft(dOpen); await wait(40);
+    window.confirm = () => true;
+    deleteDraft(dDel); await wait(30);
+    const deletedLocal = localStorage.getItem(postedKey(dDel)) === null;
+    const theirs = JSON.parse(localStorage.getItem(DRAFTS_KEY));
+    theirs.list = theirs.list.filter((d) => d.id !== dClosed && d.id !== dOpen);
+    theirs.gone[dClosed] = Date.now() + 1000;
+    theirs.gone[dOpen] = Date.now() + 1000;
+    theirs.saved = Date.now() + 1000;
+    localStorage.setItem(DRAFTS_KEY, JSON.stringify(theirs));
+    window.dispatchEvent(new StorageEvent('storage', { key: DRAFTS_KEY, newValue: JSON.stringify(theirs) }));
+    await wait(40);
+    const prunedClosed = localStorage.getItem(postedKey(dClosed)) === null;
+    const keptOpen = localStorage.getItem(postedKey(dOpen)) !== null && !!draftById(dOpen);
+    switchDraft(home); deleteDraft(dOpen); await wait(40);
+    return deletedLocal && prunedClosed && keptOpen || { deletedLocal, prunedClosed, keptOpen };`);
+
+  await check('Promises marks kept/new/earlier commitments, opens Compare on earlier click, and copies Posted first as checklist', `
+    const home = draftMeta.active, wasOpen = promisesBox.open;
+    const pid = newPaperId();
+    const r1 = createDraft('R1', 'We will release our code. We will add Table 4.');
+    const r2 = createDraft('R2', 'We will clarify Section 3.');
+    saveDraftMeta();
+    changePapers((rec, now) => {
+      rec = setPaperEntry(rec, 'name', pid, 'Posted Promises Paper', now);
+      rec = setPaperEntry(rec, 'member', r1, pid, now);
+      return setPaperEntry(rec, 'member', r2, pid, now);
+    });
+    switchDraft(r1); await wait(40);
+    writePosted(r1, [{ at: 1000, text: 'We will release our code. We will add Table 4.' }]);
+    setSourceText('We will release our code. We will report per-site results.', 0); updateAll(); saveDraftNow(); await wait(40);
+    if (!promisesBox.open) { promisesBox.querySelector('summary').click(); await wait(30); }
+    renderPromises();
+    const sec1 = [...promisesList.querySelectorAll('section')].find((s) => s.getAttribute('aria-label') === 'R1');
+    const curRows = sec1 ? [...sec1.querySelectorAll('[data-promise]')].map((b) => b.textContent) : [];
+    const subHead = sec1 && sec1.querySelector('h4.promise-sub') && /Posted earlier, no longer in the draft/.test(sec1.querySelector('h4.promise-sub').textContent);
+    const earlierBtn = sec1 && sec1.querySelector('[data-earlier="0"]');
+    const rowsOk = curRows.length === 2 && /release our code/.test(curRows[0]) && /posted/.test(curRows[0]) &&
+      /report per-site results/.test(curRows[1]) && /new/.test(curRows[1]) &&
+      !!subHead && !!earlierBtn && /add Table 4/.test(earlierBtn.textContent);
+    let copied = '';
+    Object.defineProperty(navigator, 'clipboard', { configurable: true,
+      value: { writeText: (t) => { copied = t; return Promise.resolve(); } } });
+    copyPromises.click(); await wait(40);
+    const wantChecklist = [
+      'Posted',
+      '- [ ] We will release our code. (R1)',
+      '- [ ] We will add Table 4. (R1)',
+      '',
+      'Not marked as posted',
+      '- [ ] We will report per-site results. (R1)',
+      '- [ ] We will clarify Section 3. (R2)',
+    ].join('\\n');
+    const checklistOk = copied === wantChecklist;
+    switchDraft(r2); await wait(40);
+    const earlierAgain = promisesList.querySelector('[data-earlier="0"]');
+    earlierAgain.click(); await wait(50);
+    const cmpOpened = draftMeta.active === r1 && !historyDialog.hidden && !compareView.hidden && compareSource.value === 'posted-0';
+    closeHistory();
+    if (!wasOpen && promisesBox.open) { promisesBox.querySelector('summary').click(); await wait(20); }
+    window.confirm = () => true;
+    switchDraft(home); deleteDraft(r1); deleteDraft(r2); await wait(40);
+    return rowsOk && checklistOk && cmpOpened || { rowsOk, checklistOk, cmpOpened, curRows, copied };`);
+
+  await check('Ready to post shows posted instead of a verdict, counts posted separately, and flags changed since posted after an edit', `
+    const home = draftMeta.active, wasOpen = readyBox.open;
+    const pid = newPaperId();
+    const a = createDraft('Posted A', 'Clean answer A.');
+    const b = createDraft('Draft B', 'Clean answer B.');
+    saveDraftMeta();
+    changePapers((rec, now) => {
+      rec = setPaperEntry(rec, 'name', pid, 'Posted Ready Paper', now);
+      rec = setPaperEntry(rec, 'member', a, pid, now);
+      return setPaperEntry(rec, 'member', b, pid, now);
+    });
+    writePosted(a, [{ at: 1000, text: 'Clean answer A.' }]);
+    switchDraft(a); await wait(40);
+    if (!readyBox.open) { readyBox.querySelector('summary').click(); await wait(40); }
+    renderReady();
+    const rowA1 = readyList.querySelector('[data-draft="' + a + '"]');
+    const rowB1 = readyList.querySelector('[data-draft="' + b + '"]');
+    const postedStateOk = !!rowA1 && rowA1.getAttribute('data-posted') === '1' && /posted/.test(rowA1.textContent) &&
+      !rowA1.querySelector('.ready-mark') && !!rowB1 && rowB1.getAttribute('data-ready') === '1' &&
+      readySum.textContent === '1 of 1 ready, 1 posted';
+    setSourceText('Clean answer A updated.', 0); updateAll(); saveDraftNow(); await wait(40);
+    const rowA2 = readyList.querySelector('[data-draft="' + a + '"]');
+    const changedStateOk = !!rowA2 && rowA2.getAttribute('data-ready') === '1' &&
+      /changed since posted/.test(rowA2.textContent) && readySum.textContent === '2 of 2 ready';
+    if (!wasOpen && readyBox.open) { readyBox.querySelector('summary').click(); await wait(20); }
+    window.confirm = () => true;
+    switchDraft(home); deleteDraft(a); deleteDraft(b); await wait(40);
+    return postedStateOk && changedStateOk ||
+      { postedStateOk, changedStateOk, sum: readySum.textContent, a1: rowA1 && rowA1.textContent, a2: rowA2 && rowA2.textContent };`);
+
+  /* 8. Export carries posted; Import of that file in a fresh storage brings back the posts. */
+  const exportedForFresh = await inPage(`
+    const home = draftMeta.active;
+    const ex = createDraft('Export Posted', 'Draft text after post.');
+    saveDraftMeta();
+    writePosted(ex, [{ at: 1700000000000, text: 'First posted version.' }, { at: 1700000005000, text: 'Second posted version.' }]);
+    const OrigBlob = window.Blob; let exportedText = '';
+    window.Blob = function (parts, opts) { if (opts && opts.type === 'application/json') exportedText = parts.join(''); return new OrigBlob(parts, opts); };
+    openHistory(); document.getElementById('exportAllBtn').click(); await wait(30);
+    window.Blob = OrigBlob; closeHistory();
+    window.confirm = () => true;
+    switchDraft(home); deleteDraft(ex); await wait(30);
+    const snap = {};
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); snap[k] = localStorage.getItem(k); }
+    localStorage.clear();
+    return { exportedText, snap };`);
+  await load();
+  await check('Export carries posted and Import in fresh storage brings back the posts for added tabs', `
+    const exportedText = ${JSON.stringify(exportedForFresh.exportedText)};
+    const parsed = JSON.parse(exportedText);
+    const entry = parsed.drafts.find((d) => d.name === 'Export Posted');
+    const exportOk = !!entry && Array.isArray(entry.posted) && entry.posted.length === 2 &&
+      entry.posted[0].text === 'First posted version.' && entry.posted[1].text === 'Second posted version.';
+    importDrafts(exportedText, 'rebuttal-drafts.json'); await wait(40);
+    const imp = draftMeta.list.find((d) => d.name === 'Export Posted');
+    const posts = imp ? readPosted(imp.id) : [];
+    const importOk = !!imp && posts.length === 2 && posts[0].text === 'First posted version.' && posts[1].text === 'Second posted version.' &&
+      !!draftTabs.querySelector('.dtab[data-id="' + imp.id + '"] .dpost.changed');
+    return exportOk && importOk || { exportOk, importOk, posts };`);
+  await inPage(`
+    localStorage.clear();
+    const snap = ${JSON.stringify(exportedForFresh.snap)};
+    Object.keys(snap).forEach((k) => localStorage.setItem(k, snap[k]));
+    return true;`);
+  await load();
+
+  /* 9. The released 3.14 page in a second tab on the same storage leaves posted keys
+     untouched through edits/saves, and its Delete leaves a key that 3.15 prunes. */
+  {
+    let ok314 = false, info314 = '';
+    try {
+      const html314 = execFileSync('git', ['show', 'v3.14.0:rebuttal-bench.html'], {
+        cwd: fileURLToPath(new URL('..', import.meta.url)),
+        maxBuffer: 10 * 1024 * 1024,
+      });
+      const file314 = join(profile, 'rebuttal-bench-314.html');
+      writeFileSync(file314, html314);
+      const { targetId: t314 } = await send('Target.createTarget', { url: 'about:blank' });
+      const { sessionId: s314 } = await send('Target.attachToTarget', { targetId: t314, flatten: true });
+      await send('Runtime.enable', {}, s314);
+      await send('Page.enable', {}, s314);
+      const evalIn = async (sid, body) => {
+        const r = await send('Runtime.evaluate', {
+          expression: `(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)); ${body} })()`,
+          awaitPromise: true, returnByValue: true, userGesture: true,
+        }, sid);
+        if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+        return r.result.value;
+      };
+      const setup315 = await inPage(`
+        const home = draftMeta.active;
+        const dKeep = createDraft('314 Keep', 'Keep text.');
+        const dDel = createDraft('314 Delete', 'Delete text.');
+        saveDraftMeta();
+        writePosted(dKeep, [{ at: 1000, text: 'Keep text.' }]);
+        writePosted(dDel, [{ at: 2000, text: 'Delete text.' }]);
+        return { home, dKeep, dDel, keepRaw: localStorage.getItem(postedKey(dKeep)), delRaw: localStorage.getItem(postedKey(dDel)) };`);
+      await send('Page.navigate', { url: pathToFileURL(file314).href }, s314);
+      const loaded314 = await evalIn(s314, `for (let i = 0; i < 100; i++) { if (window.MJ_READY && draftReady) { await wait(300); return true; } await wait(200); } return false;`);
+      if (!loaded314) throw new Error('3.14 tab did not finish loading');
+      const act314 = await evalIn(s314, `
+        takeInList(storedValue(DRAFTS_KEY));
+        switchDraft(${JSON.stringify(setup315.dKeep)}); await wait(50);
+        setSourceText('Edited in 3.14.', 0); updateAll(); saveDraftNow(); await wait(50);
+        const keepAfterEdit = localStorage.getItem('rebuttal-bench-posted-' + ${JSON.stringify(setup315.dKeep)});
+        window.confirm = () => true;
+        deleteDraft(${JSON.stringify(setup315.dDel)}); await wait(80);
+        return { keepIntact: keepAfterEdit === ${JSON.stringify(setup315.keepRaw)} };`);
+      const after315 = await inPage(`
+        await wait(80);
+        takeInList(storedValue(DRAFTS_KEY));
+        const prunedDel = localStorage.getItem(postedKey(${JSON.stringify(setup315.dDel)})) === null;
+        const keptKeep = localStorage.getItem(postedKey(${JSON.stringify(setup315.dKeep)})) === ${JSON.stringify(setup315.keepRaw)};
+        return { prunedDel, keptKeep };`);
+      await send('Target.closeTarget', { targetId: t314 });
+      await sleep(50);
+      await inPage(`
+        window.confirm = () => true;
+        switchDraft(${JSON.stringify(setup315.home)});
+        deleteDraft(${JSON.stringify(setup315.dKeep)}); await wait(40);
+        return true;`);
+      ok314 = act314.keepIntact && after315.prunedDel && after315.keptKeep;
+      info314 = JSON.stringify({ act314, after315 });
+    } catch (e) { info314 = e.message; }
+    results.push([ok314, 'a 3.14 window beside 3.15 leaves posted keys untouched and 3.15 prunes posted keys left by 3.14 Delete', ok314 ? '' : info314]);
+  }
+
+  /* 10. Byte for byte: draft list, draft texts, prefs, reviews and papers record unchanged
+     by posted dialog, marking, replacing, removing, Compare, Promises, Ready and reminder. */
+  await check('Posted dialog, marking, replacing, removing, Compare, Promises, Ready and reminder keep drafts, prefs, reviews and papers byte for byte', `
+    const home = draftMeta.active, wasP = promisesBox.open, wasR = readyBox.open;
+    const id = createDraft('Byte Check', 'We will release our code.');
+    saveDraftMeta(); switchDraft(id); await wait(50);
+    fallbackSet(reviewKey(id), 'Weaknesses:\\n1. Missing code.'); loadReviewBox(id); await wait(60);
+    if (!promisesBox.open) { promisesBox.querySelector('summary').click(); await wait(30); }
+    if (!readyBox.open) { readyBox.querySelector('summary').click(); await wait(30); }
+    const snap = () => ({
+      list: localStorage.getItem(DRAFTS_KEY),
+      body: localStorage.getItem(keyOfDraft(id)),
+      homeBody: localStorage.getItem(keyOfDraft(home)),
+      prefs: localStorage.getItem(PREFS_KEY),
+      review: localStorage.getItem(reviewKey(id)),
+      papers: localStorage.getItem(PAPERS_KEY),
+    });
+    const before = snap();
+    Object.defineProperty(navigator, 'clipboard', { configurable: true,
+      value: { writeText: () => Promise.resolve() } });
+    copyBtn.click(); await wait(60);
+    draftTools.querySelector('[data-act="posted"]').click(); await wait(50);
+    postedMarkBtn.click(); await wait(30);
+    postedChoices.querySelector('input[value="paste"]').click(); await wait(50);
+    postedPasteInput.value = 'We will release our code and data.';
+    postedPasteInput.dispatchEvent(new Event('input')); await wait(30);
+    postedReplaceBtn.click(); await wait(30);
+    postedList.querySelector('[data-posted-compare="0"]').click(); await wait(40);
+    closeHistory(); await wait(20);
+    renderPromises(); renderReady();
+    draftTools.querySelector('[data-act="posted"]').click(); await wait(50);
+    window.confirm = () => true;
+    postedList.querySelector('[data-posted-remove="0"]').click(); await wait(30);
+    closePostedDialog(); await wait(30);
+    const after = snap();
+    const same = Object.keys(before).every((k) => before[k] === after[k]);
+    if (!wasP && promisesBox.open) { promisesBox.querySelector('summary').click(); await wait(20); }
+    if (!wasR && readyBox.open) { readyBox.querySelector('summary').click(); await wait(20); }
+    switchDraft(home); deleteDraft(id); await wait(40);
+    return same || { before, after };`);
+
   // Last, as it applies to every later navigation: an asynchronous store like
   // a hosted artifact's window.storage (answers after 50 ms or 'stub:delay',
   // kept in localStorage under its own prefix so that it survives reloads).
