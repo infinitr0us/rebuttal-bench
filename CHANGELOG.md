@@ -20,6 +20,9 @@
   before.
 - *Ready to post* shows a draft unchanged since its newest post as *posted* and counts it apart
   (*1 of 2 ready, 2 posted*). An edited one gets its verdict back, marked *changed since posted*.
+- A review point a recorded post answers counts as answered, so a follow-up written in the same
+  draft is not held for the rebuttal's points: the Review tab says *answered in post 1* (a click
+  compares that post with the draft), and *Ready to post* counts it.
 - After *Copy source* or *Copy compact* of a text not recorded yet, the message and a mark on
   *Mark posted* remind you to record the post, and the dialog then has what you copied selected.
 - Posts are kept in this browser only, apart from the drafts, like reviews: never in the

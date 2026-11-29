@@ -538,7 +538,11 @@ one copy per draft and follow-up tabs linked in the papers record, which stays d
   marked posted or new by `promiseKey`, and the rows of earlier posts the draft no longer has,
   each naming the newest post that had it; a post's rows are kept by its text between renders),
   `promiseChecklist` (with no posts in the open paper, 3.14's lines exactly; otherwise *Posted*
-  first, then *Not marked as posted*), Ready (a draft equal to its newest post is *posted* and
+  first, then *Not marked as posted*), review coverage (`coverageWithPosts`: a point the draft
+  leaves open counts as answered when a recorded post labels or quotes it, status `posted` with
+  the newest such post; the Review tab says *answered in post N* and a click opens Compare on
+  it, and `draftReadiness` takes `opts.posts`, so a follow-up written in the same draft is not
+  held for the rebuttal's points), Ready (a draft equal to its newest post is *posted* and
   counted apart), Export and Import (`posted`, an optional field of the version 1 file, which
   3.14's `readDraftsFile` ignores; Import writes posts only for the tabs it adds).
 - **The reminder** (`afterMainCopy`, `postedNudge`): after *Copy source* or *Copy compact* of the

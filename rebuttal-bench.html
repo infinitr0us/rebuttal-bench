@@ -7410,6 +7410,28 @@ function reviewCoverage(points, draft) {
   });
 }
 
+/* reviewCoverage, where a point the draft leaves open counts as answered
+   when a recorded post answers it (labelled or quoted there): authors write
+   the next round in the same draft, so the follow-up no longer repeats the
+   rebuttal the reviewer has read. Such a point is {status: 'posted', post:
+   the index of the newest post that answers it, start: -1}. `posts` as
+   parsePosted returns them, oldest first; each post is read as posted
+   (trimmed), and only when some point is still open. */
+function coverageWithPosts(points, draft, posts) {
+  var cov = reviewCoverage(points, draft);
+  for (var k = posts ? posts.length - 1 : -1; k >= 0; k--) {
+    var open = cov.some(function (c) { return c.status === 'missing'; });
+    if (!open) break;
+    var there = reviewCoverage(points, String(posts[k].text).trim());
+    for (var i = 0; i < cov.length; i++) {
+      if (cov[i].status === 'missing' && there[i].status !== 'missing') {
+        cov[i] = { label: cov[i].label, status: 'posted', post: k, start: -1, end: -1 };
+      }
+    }
+  }
+  return cov;
+}
+
 /* A point as a quote to answer under: "> **W2.** its text", on one line
    (the reviewer's line breaks and nested bullets would start a list inside
    the quote). */
@@ -7930,7 +7952,8 @@ function findInText(text, query, caseSensitive) {
    promises by kind. Check 17's placeholders and check 21's identity matches
    have counts of their own and are left out of `hazards`, so the panel never
    shows one card twice. MathJax typeset errors are excluded because they
-   require a render. */
+   require a render. `opts.posts`: the draft's recorded posts, whose answers
+   count for coverage. */
 function draftReadiness(text, opts) {
   text = typeof text === 'string' ? text : '';
   opts = opts || {};
@@ -7954,7 +7977,8 @@ function draftReadiness(text, opts) {
        review at all (null). */
     var rp = reviewPoints(opts.review), covered = 0;
     if (rp.points.length) {
-      reviewCoverage(rp.points, posted).forEach(function (c) { if (c.status !== 'missing') covered++; });
+      /* A point answered in a recorded post (opts.posts) counts as answered. */
+      coverageWithPosts(rp.points, posted, opts.posts).forEach(function (c) { if (c.status !== 'missing') covered++; });
     }
     coverage = { covered: covered, total: rp.points.length };
   }
@@ -8550,6 +8574,7 @@ function refreshPostedViews(changedId) {
   renderDraftTabs();
   renderPromises();
   renderReady();
+  renderReview(); /* a point answered in a post counts as answered */
   if (postedDialog && !postedDialog.hidden && (!changedId || postedFor === changedId)) renderPostedDialog();
   if (historyDialog && !historyDialog.hidden && !compareView.hidden && (!changedId || historyFor === changedId)) {
     refreshComparePosted();
@@ -9315,16 +9340,16 @@ function renderReady() {
       return;
     }
     var posts = readPosted(d.id), hasPosts = posts.length > 0;
-    var newestPostText = hasPosts ? posts[posts.length - 1].text : null;
+    var postsKey = hasPosts ? serializePosted(posts) : ''; /* every post counts for coverage */
     var changed = hasPosts && postedChanged(text, posts);
     var review = draftReviewText(d.id);
     var entry = readyByDraft[d.id];
     if (!entry || entry.text !== text || entry.review !== review || entry.venue !== venue ||
-        entry.idKey !== idKey || entry.limit !== limit || entry.newestPostText !== newestPostText) {
+        entry.idKey !== idKey || entry.limit !== limit || entry.postsKey !== postsKey) {
       var shared = active && lastAnalysis && analyzedText === text && lastAnalysisKey === aKey ? lastAnalysis : null;
       entry = {
-        text: text, review: review, venue: venue, idKey: idKey, limit: limit, newestPostText: newestPostText,
-        r: draftReadiness(text, { limit: limit, review: review, analyze: analyzeOpts, analysis: shared })
+        text: text, review: review, venue: venue, idKey: idKey, limit: limit, postsKey: postsKey,
+        r: draftReadiness(text, { limit: limit, review: review, analyze: analyzeOpts, analysis: shared, posts: posts })
       };
     }
     next[d.id] = entry;
@@ -11778,7 +11803,8 @@ viewPreviewBtn.parentNode.addEventListener('keydown', function (e) {
    shown, the list. Called on every analysis and on every change of the box. */
 function renderReview() {
   var r = parsedReview(), text = ta.value, lead = leadOf(text);
-  reviewCov = r.points.length ? reviewCoverage(r.points, text.trim()).map(function (c) {
+  var posts = draftReady && reviewFor !== null ? readPosted(reviewFor) : [];
+  reviewCov = r.points.length ? coverageWithPosts(r.points, text.trim(), posts).map(function (c) {
     if (c.start >= 0) { c.start += lead; c.end += lead; }
     return c;
   }) : [];
@@ -11816,7 +11842,8 @@ function renderReview() {
   var html = '';
   r.points.forEach(function (p, i) {
     var c = reviewCov[i];
-    var status = c.status === 'labelled' ? 'labelled' : c.status === 'quoted' ? 'quoted' : 'no part labelled ' + p.label;
+    var status = c.status === 'labelled' ? 'labelled' : c.status === 'quoted' ? 'quoted'
+      : c.status === 'posted' ? 'answered in post ' + (c.post + 1) : 'no part labelled ' + p.label;
     html += '<div class="rpoint ' + c.status + '"><button type="button" class="rgo" data-i="' + i + '" title="' +
       escHtml(p.field ? p.field + ': ' : '') + escHtml(p.text.slice(0, 600)) + '"><span class="rlabel">' + escHtml(p.label) +
       '</span><span class="rtext">' + escHtml(p.excerpt) + '</span><span class="rstatus">' + escHtml(status) + '</span></button>' +
@@ -11891,6 +11918,11 @@ reviewList.addEventListener('click', function (e) {
   if (!p || !c) return;
   if (btn.classList.contains('rquote')) {
     insertBlock(reviewQuote(p));
+    return;
+  }
+  if (c.status === 'posted') {
+    /* Answered in an earlier post, which the draft has moved on from. */
+    if (draftReady && !ta.readOnly && reviewFor === draftMeta.active) openPostedCompare(c.post);
     return;
   }
   if (c.start < 0) {
