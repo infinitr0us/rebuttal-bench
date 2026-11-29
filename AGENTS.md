@@ -579,8 +579,9 @@ reviews and 111 real reviewer follow-ups, `replies-corpus/`, all git-ignored).
   the non-blank characters) of the part of the Review box it answered; `matchReviewCut` finds it
   again at a line end (the rest of that line blank). It is taken **only when the page knows the
   moment of posting**: the first copy of that text in this window (*Copy source*, *Copy
-  compact*), and only when the Review box holds exactly what it held at the draft's last edit in
-  this window and no reply shows below (a first copy after a reply was pasted captured the reply
+  compact*), and only when the Review box held the same text at every edit of the draft in this
+  window since its last recorded post (`steady`; recording a post starts the next round) and no
+  reply shows below (a first copy after a reply was pasted captured the reply
   in 96 of 97 corpus cases: `reviews/2026-11-29/codex-review-316`). A post recorded otherwise (late, after a reload, from a paste, from 3.15, or whose
   cut no longer matches) is **unplaced**: the Review tab asks which part it answered, with a
   proposal (`proposeReviewCut`: the earliest of a forum header "Official Comment by" at any
@@ -588,7 +589,8 @@ reviews and 111 real reviewer follow-ups, `replies-corpus/`, all git-ignored).
   points: a line after a closing score's one-line value (`REVIEW_LAST_SCORE`, e.g. `Confidence:
   4: ...`, blank line or not, since one Enter before a pasted reply hid its first paragraph), a
   comment form's `Title:` or `Comment:` right after an administrative field (a reply pasted as
-  the forum shows it, not a field of the review), or a text field's paragraph after a blank line
+  the forum shows it, not a field of the review; no field after it moves the review's end, so a
+  second reply's `Comment:` cannot either), or a text field's paragraph after a blank line
   when no field of the form follows (an ethics-concerns field runs over paragraphs and the review
   goes on); never above the previous cut, never applied unasked), *Up to the caret's line* and *All of it*. An unplaced post
   and every later one give no credit, and Ready names the boundary to place. A cut taken at
@@ -609,10 +611,13 @@ reviews and 111 real reviewer follow-ups, `replies-corpus/`, all git-ignored).
 - **Coverage** (`reviewProgress`, the only source for the Review tab, its badge, the skeleton and
   `draftReadiness`): the draft (labels and quotes, all points in one call), then a placed post at
   or below the point (`posted`, post coverage cached by text and points), then *No answer needed*
-  (`skipped`), else `missing`. A reply point is quoted by **a whole sentence** of it **inside a
-  blockquote** only, compared exactly but for emphasis and code markers (`strictReplyNeedle`:
-  an opening shared with another question, or `test_set` against `testset`, answered the wrong
-  point: `reviews/2026-11-29/codex-recheck-316`; plain prose repeating a reviewer's sentence, a
+  (`skipped`), else `missing`. A reply point is quoted by **a whole sentence** of it of four
+  words or more (`replySentences`, which does not split after "et al.", "e.g." or an initial;
+  a point with no such sentence is quoted whole) **inside a blockquote** only, compared exactly
+  but for balanced emphasis and code markers and separator lines (`strictReplyNeedle`: an
+  opening shared with another question, `test_set` against `testset`, `TIE` against `TIE*`, or a
+  fragment such as "Jenner et al." answered the wrong point: `reviews/2026-11-29/codex-recheck-316`,
+  `codex-confirm-316`); a sentence two reply points share is evidence for neither; plain prose repeating a reviewer's sentence, a
   shared courtesy opening, or the authors' own sentence the reviewer quoted made 22 real
   follow-ups "ready" before quotes had to be blockquotes) and never covered by a label; *Quote* and the skeleton insert it without one. A draft equal to its
   newest placed post answers nothing below that post's cut (text written before a reply cannot

@@ -83,6 +83,36 @@ test('a reply point is quoted only by a whole sentence, compared exactly (codex-
   // Emphasis at a word's edge is no difference.
   const em = [{ text: '_Why_ was the weight not tuned?', reply: true, label: 'C1' }];
   assert.equal(plain(A.reviewCoverage(em, '> _Why_ was the weight not tuned?'))[0].status, 'quoted');
+  assert.equal(plain(A.reviewCoverage(em, '> **_Why_** was the weight not tuned?'))[0].status, 'quoted');
+});
+
+test('reply quotes: a literal star, an abbreviation, a shared sentence (codex-confirm-316 cases 2 and 4)', () => {
+  const tie = [{ text: 'What is the worst-group accuracy of TIE?', reply: true, label: 'C1' },
+    { text: 'What is the worst-group accuracy of TIE*?', reply: true, label: 'C2' }];
+  assert.deepEqual(plain(A.reviewCoverage(tie, '> What is the worst-group accuracy of TIE?\n\n79%.')).map((c) => c.status), ['quoted', 'missing']);
+  assert.deepEqual(plain(A.reviewCoverage(tie, '> What is the worst-group accuracy of TIE*?\n\n81%.')).map((c) => c.status), ['missing', 'quoted']);
+  // "et al." does not end a sentence, and a fragment of three words is no evidence.
+  assert.deepEqual(plain(A.replySentences('The novelty relative to Jenner et al. is limited. Please clarify.')),
+    ['The novelty relative to Jenner et al. is limited.', 'Please clarify.']);
+  const two = [{ text: 'The novelty relative to Jenner et al. is limited.', reply: true, label: 'C1' },
+    { text: 'Branching was studied before. See Jenner et al.', reply: true, label: 'C2' }];
+  assert.deepEqual(plain(A.reviewCoverage(two, '> Branching was studied before. See Jenner et al.\n\nWe add a comparison.')).map((c) => c.status),
+    ['missing', 'quoted']);
+  // A sentence two reply points share answers neither; each is still quoted by its own sentence.
+  const shared = [{ text: 'Thanks for the reply to my question. Why is the loss weighted?', reply: true, label: 'C1' },
+    { text: 'Thanks for the reply to my question. Why is the step size fixed?', reply: true, label: 'C2' }];
+  assert.deepEqual(plain(A.reviewCoverage(shared, '> Thanks for the reply to my question.')).map((c) => c.status), ['missing', 'missing']);
+  assert.deepEqual(plain(A.reviewCoverage(shared, '> Why is the loss weighted?')).map((c) => c.status), ['quoted', 'missing']);
+});
+
+test('a second reply pasted as a form never moves the review end (codex-confirm-316 case 1)', () => {
+  const form1 = 'Title:\nConcerns about ethics\nComment:\nThe dataset raises consent issues.';
+  const form2 = 'Comment:\nThank you, I keep my score.';
+  const box = review + '\nConfidence: 4\n\n' + form1 + '\n\n' + form2;
+  assert.equal(plain(A.proposeReviewCut(box)).reply, box.indexOf('Title:'));
+  const r = A.reviewProgress(box, 'Thank you.', [post(answer, review + '\nConfidence: 4')], []);
+  assert.ok(plain(r.points).some((p) => /Concerns about ethics/.test(p.text)));
+  assert.ok(plain(r.points).some((p) => /consent issues/.test(p.text)));
 });
 
 test('propose at a forum header, at any round, and never above the previous cut', () => {
@@ -163,7 +193,9 @@ test('draft, post, skip and missing take precedence, with short sentence quotes 
   const points = A.reviewProgress(box, '', posts).points;
   const keys = plain(points.map(A.skipKey));
   assert.deepEqual(states(A.reviewProgress(box, '**Q1.** Five.\n\n**C8.** Thank you.', posts, keys)), ['posted', 'labelled', 'skipped']);
-  assert.deepEqual(states(A.reviewProgress(box, '> Thank you.', posts, keys)), ['posted', 'posted', 'quoted']);
+  // A quoted courtesy of three words or fewer answers no point that also asks something (codex-confirm-316).
+  assert.deepEqual(states(A.reviewProgress(box, '> Thank you.', posts)), ['posted', 'posted', 'missing']);
+  assert.deepEqual(states(A.reviewProgress(box, '> Could you report peak memory?', posts, keys)), ['posted', 'posted', 'quoted']);
   assert.equal(A.skipKey({ text: '**MiSSing** >  words' }), A.skipKey({ text: '**missing**\n>\twords' }));
   assert.notEqual(A.skipKey({ text: 'missing word' }), A.skipKey({ text: 'missing words' }));
   for (const quotes of [true, false]) {
@@ -333,9 +365,9 @@ test('a posted draft cannot reuse a quote of the second sentence below its newes
   const base = 'Questions:\n- The training setup is unclear. ' + sentence + '\nConfidence: 4';
   const text = '**Q1.** Five.\n\n> ' + sentence;
   const posts = [post(text, base)];
-  const box = base + '\n\n' + sentence + ' Table 2 lists three. Which is right?';
+  const box = base + '\n\n' + sentence + ' Table 2 lists three. Which of the two is right?';
   assert.equal(A.reviewProgress(box, '\r\n' + text.replace(/\n/g, '\r\n'), posts).status.at(-1).status, 'missing');
-  assert.equal(A.reviewProgress(box, '> Which is right?', posts).status.at(-1).status, 'quoted');
+  assert.equal(A.reviewProgress(box, '> Which of the two is right?', posts).status.at(-1).status, 'quoted');
 });
 
 test('skip keys preserve identifier punctuation, Markdown marks and quote signs', () => {

@@ -7441,8 +7441,11 @@ function proposeReviewCut(text, from) {
   for (var p = 0; p < limit; p++) {
     var pf = fields[p];
     if (!pf) continue;
-    var formAfterAdmin = prevField && !prevField.letter && REPLY_FORM_FIELD.test(pf.name.trim());
-    if (pf.letter && !formAfterAdmin && !/^\s*#{1,6}\s+[^:：]+$/.test(lines[p].text)) lastPoint = p;
+    /* Every field from the first pasted form on is a reply's: a second
+       reply's Comment after the first's moved the review's end into the
+       replies (codex-confirm-316, case 1). */
+    if (prevField && !prevField.letter && REPLY_FORM_FIELD.test(pf.name.trim())) break;
+    if (pf.letter && !/^\s*#{1,6}\s+[^:：]+$/.test(lines[p].text)) lastPoint = p;
     prevField = pf;
   }
   var admin = false, end = -1, blank = false, valueSeen = false, oneLine = false, scoreField = false;
@@ -7647,7 +7650,7 @@ function reviewCoverage(points, draft) {
   }
   /* A distinctive opening allows an abbreviated quote. If several points
      share it, only their full text distinguishes the corresponding answers. */
-  var counts = Object.create(null);
+  var counts = Object.create(null), replyShared = Object.create(null);
   var needles = points.map(function (p) {
     var words = p.reply ? replyQuoteText(p) : p.text;
     var full = reviewNeedle(words), openings = [];
@@ -7667,12 +7670,21 @@ function reviewCoverage(points, draft) {
          answered the wrong point (codex-recheck-316, R4 and R5). */
       var marker = REVIEW_ITEM.exec(words);
       var prose = marker && words.slice(marker[0].length).trim() ? words.slice(marker[0].length) : words;
-      prose.replace(/([.!?]["')\]]*)\s+|([。？！])\s*/g, '$1$2\n').split('\n').forEach(function (s) {
+      replySentences(prose).forEach(function (s) {
         var needle = reviewNeedle(s);
-        if (!needle || openings.indexOf(needle) >= 0) return;
+        /* A fragment of three words or fewer ("Jenner et al.", "Thank
+           you.") is no evidence: it stands in other sentences too
+           (codex-confirm-316). A point with no longer sentence is quoted
+           whole (below). */
+        if (!needle || openings.indexOf(needle) >= 0 || needle.split(' ').length < 4) return;
         openings.push(needle);
         strict.push(strictReplyNeedle(s));
       });
+      if (!openings.length && reviewNeedle(prose)) {
+        openings.push(reviewNeedle(prose));
+        strict.push(strictReplyNeedle(prose));
+      }
+      strict.forEach(function (k) { replyShared[k] = (replyShared[k] || 0) + 1; });
     } else add(full);
     return { full: full, openings: openings, strict: strict };
   });
@@ -7682,13 +7694,19 @@ function reviewCoverage(points, draft) {
     var needle = needles[index];
     for (var j = 0; j < needle.openings.length; j++) {
       var opening = needle.openings[j], probe = p.reply || counts[opening] <= 1 ? opening : needle.full;
+      /* A sentence two reply points share answers neither. */
+      if (p.reply && replyShared[needle.strict[j]] > 1) continue;
       var hit = flat.indexOf(probe);
       while (hit >= 0) {
         var start = at[hit], end = at[hit + probe.length - 1] + 1;
         var inside = true;
         if (p.reply) {
           for (var q = start; q < end; q++) if (!quoted[q]) { inside = false; break; }
-          if (inside && strictReplyNeedle(draft.slice(start, end)) !== needle.strict[j]) inside = false;
+          /* Markers right outside the match belong to it (`**Why** ...`). */
+          var s0 = start, e0 = end;
+          while (s0 > 0 && /[*_`]/.test(draft.charAt(s0 - 1))) s0--;
+          while (e0 < draft.length && /[*_`]/.test(draft.charAt(e0))) e0++;
+          if (inside && strictReplyNeedle(draft.slice(s0, e0)) !== needle.strict[j]) inside = false;
         }
         if (inside && (probe.length >= 15 || (quoted[start] &&
             !(hit && REVIEW_WORD.test(flat.charAt(hit - 1)) && REVIEW_WORD.test(probe.charAt(0))) &&
@@ -7705,11 +7723,29 @@ function reviewCoverage(points, draft) {
 function reviewNeedle(s) {
   return s.replace(/[*_`]/g, '').replace(/[\s>]+/g, ' ').trim().toLowerCase();
 }
-/* Like reviewNeedle, but an underscore inside a word stays: `test_set` is
-   not `testset`. One at a word's edge is emphasis (`_why_`) and goes. */
+/* Like reviewNeedle, but only balanced emphasis and code markers go
+   (`**why**`, `_why_`, a code span's backticks); a marker that is part of
+   the text stays: `test_set` is not `testset`, `TIE*` is not `TIE`
+   (codex-recheck-316 R4, codex-confirm-316 case 4). */
 function strictReplyNeedle(s) {
-  return s.replace(/[*`]/g, '').replace(/(^|[^\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, '$1')
-    .replace(/[\s>]+/g, ' ').trim().toLowerCase();
+  var t = String(s), prev;
+  do {
+    prev = t;
+    t = t.replace(/(^|[^\p{L}\p{N}*_`])(\*{1,3}|_{1,3}|`+)(?=\S)([^\n]*?\S)\2(?![\p{L}\p{N}])/gu, '$1$3');
+  } while (t !== prev);
+  /* A separator line (`***`, `___`, a code fence) holds no word. */
+  return t.replace(/[\s>]+/g, ' ').replace(/(^| )[*_`~=#-]+(?= |$)/g, '$1').replace(/ +/g, ' ').trim().toLowerCase();
+}
+/* The sentences of a reply point, not split after an abbreviation or an
+   initial ("Jenner et al. were", "e.g. the", "Fig. 3", "J. Smith"). */
+function replySentences(text) {
+  var parts = String(text).replace(/([.!?]["')\]]*)\s+|([。？！])\s*/g, '$1$2\n').split('\n'), out = [];
+  parts.forEach(function (s) {
+    if (out.length && /(?:\bet al|\be\.g|\bi\.e|\bvs|\bcf|\bfigs?|\beqs?|\bsecs?|\btabs?|\bno|\bapprox|\bresp|(?:^|\s)[A-Z])\.$/i.test(out[out.length - 1])) {
+      out[out.length - 1] += ' ' + s;
+    } else out.push(s);
+  });
+  return out;
 }
 function skipKey(p) {
   var needle = p.text.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -11204,9 +11240,16 @@ document.getElementById('compareBack').addEventListener('click', function () {
 var restoreSeq = 0; /* each restore, and each draft switch, gets a new number */
 var editSeq = 0;    /* each change of the editor's text, an undo included (setSourceText counts too:
                        its fallback assignment fires no input event) */
+/* `steady`: the Review box held the same text at every edit since this
+   window last recorded a post for the draft. A copy places its post by
+   itself only then: an answer corrected after a reply was pasted below the
+   review would otherwise take that reply for part of the review it answered
+   (codex-confirm-316, case 3). Recording a post starts the next round. */
 function rememberEditorEdit() {
   editSeq++;
-  if (draftReady && !ta.readOnly) editedReviews[draftMeta.active] = { box: draftReviewText(draftMeta.active), text: ta.value };
+  if (!draftReady || ta.readOnly) return;
+  var id = draftMeta.active, box = draftReviewText(id), prev = editedReviews[id];
+  editedReviews[id] = { box: box, text: ta.value, steady: !prev || (prev.steady && prev.box === box) };
 }
 onEditor('input', rememberEditorEdit);
 function restoreVersion(v) {
@@ -11769,6 +11812,7 @@ postedMarkBtn.addEventListener('click', function () {
   }
   var next = current.concat([recorded]);
   if (!writePosted(postedFor, next)) { showToast(POSTED_FULL); renderPostedDialog(); return; }
+  delete editedReviews[postedFor]; /* the next round's edits start steady again */
   postedNudge = false;
   refreshPostedViews(postedFor);
   showToast('Recorded post ' + next.length + '.');
@@ -12950,7 +12994,7 @@ applyCompactBtn.addEventListener('click', function () {
 var copySequence = 0;
 function copyReviewSnapshot(id) {
   var box = draftReviewText(id), edited = editedReviews[id], cut = null;
-  if (edited && edited.text === ta.value && edited.box === box) {
+  if (edited && edited.steady && edited.text === ta.value && edited.box === box) {
     var posts = readPosted(id), from = 0;
     for (var i = 0; i < posts.length; i++) {
       var end = matchReviewCut(box, posts[i].review);
