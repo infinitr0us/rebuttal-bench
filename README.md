@@ -114,10 +114,8 @@ leave the browser: they autosave on this device only.
   record that too: each draft keeps its posts (up to 20), and its tab shows ✓ while the draft
   matches the newest one and ✓* once you have edited it since. The dialog lists the posts, and
   any of them can be compared with the draft or removed; *Replace post N* corrects the newest
-  one. Text a post loses that way is kept in *History* first. A review point that a post
-  answered counts as answered in the *Review* tab (*answered in post 1*) and in *Ready to
-  post*, so the follow-up need not repeat the rebuttal. After *Copy source* or *Copy compact*,
-  the page reminds you to record the post. Posts stay in this browser; *Export* and
+  one. Text a post loses that way is kept in *History* first. After *Copy source* or *Copy
+  compact*, the page reminds you to record the post. Posts stay in this browser; *Export* and
   *Import* carry them.
 - **Papers.** With several submissions under review at once, group their drafts by paper:
   *New paper* (in the draft tools) names a paper and opens its first draft. A row of papers

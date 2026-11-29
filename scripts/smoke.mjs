@@ -2635,35 +2635,6 @@ try {
     return postedStateOk && changedStateOk ||
       { postedStateOk, changedStateOk, sum: readySum.textContent, a1: rowA1 && rowA1.textContent, a2: rowA2 && rowA2.textContent };`);
 
-  /* The next round written in the same draft: the review's points answered in
-     post 1 count as answered in the Review tab and in Ready. */
-  const roundReview = ['Weaknesses:', '1. The method lacks ablations on the number of experts.',
-    '2. Missing comparison with Switch Transformer.', 'Questions:', '- Why is the load-balancing loss weighted by 0.01?'].join('\n');
-  const roundOne = '**W1.** We added ablations (Table R1).\n\n**W2.** We compare with Switch Transformer.\n\n**Q1.** It follows prior work.';
-  await check('points answered in a recorded post count as answered in the Review tab and Ready, and open Compare on that post', `
-    const home = draftMeta.active, wasOpen = readyBox.open, wasView = prefs.view;
-    const id = createDraft('Rounds R1', ${JSON.stringify(roundOne)});
-    saveDraftMeta();
-    fallbackSet(reviewKey(id), ${JSON.stringify(roundReview)});
-    writePosted(id, [{ at: 1000, text: ${JSON.stringify(roundOne)} }]);
-    switchDraft(id); await wait(60);
-    setSourceText('Thank you for the follow-up. The weight was tuned on the validation set.', 0); updateAll(); await wait(40);
-    showView('review'); await wait(40);
-    const statuses = Array.prototype.map.call(reviewList.querySelectorAll('.rpoint .rstatus'), (s) => s.textContent);
-    const reviewOk = statuses.length === 3 && statuses.every((s) => s === 'answered in post 1') && reviewBadge.textContent === '3/3';
-    if (!readyBox.open) { readyBox.querySelector('summary').click(); await wait(40); }
-    renderReady();
-    const row = readyList.querySelector('[data-draft="' + id + '"]');
-    const readyOk = !!row && /3\\/3/.test(row.textContent) && /changed since posted/.test(row.textContent) && row.getAttribute('data-ready') === '1';
-    reviewList.querySelector('.rgo[data-i="1"]').click(); await wait(40);
-    const compareOk = !historyDialog.hidden && !compareView.hidden && compareSource.value === 'posted-0';
-    closeHistory();
-    showView(wasView);
-    if (!wasOpen && readyBox.open) { readyBox.querySelector('summary').click(); await wait(20); }
-    window.confirm = () => true;
-    switchDraft(home); deleteDraft(id); await wait(40);
-    return reviewOk && readyOk && compareOk || { statuses, badge: reviewBadge.textContent, row: row && row.textContent, compareOk };`);
-
   /* 8. Export carries posted; Import of that file in a fresh storage brings back the posts. */
   const exportedForFresh = await inPage(`
     const home = draftMeta.active;

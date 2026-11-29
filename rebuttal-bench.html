@@ -7436,28 +7436,6 @@ function reviewCoverage(points, draft) {
   });
 }
 
-/* reviewCoverage, where a point the draft leaves open counts as answered
-   when a recorded post answers it (labelled or quoted there): authors write
-   the next round in the same draft, so the follow-up no longer repeats the
-   rebuttal the reviewer has read. Such a point is {status: 'posted', post:
-   the index of the newest post that answers it, start: -1}. `posts` as
-   parsePosted returns them, oldest first; each post is read as posted
-   (trimmed), and only when some point is still open. */
-function coverageWithPosts(points, draft, posts) {
-  var cov = reviewCoverage(points, draft);
-  for (var k = posts ? posts.length - 1 : -1; k >= 0; k--) {
-    var open = cov.some(function (c) { return c.status === 'missing'; });
-    if (!open) break;
-    var there = reviewCoverage(points, String(posts[k].text).trim());
-    for (var i = 0; i < cov.length; i++) {
-      if (cov[i].status === 'missing' && there[i].status !== 'missing') {
-        cov[i] = { label: cov[i].label, status: 'posted', post: k, start: -1, end: -1 };
-      }
-    }
-  }
-  return cov;
-}
-
 /* A point as a quote to answer under: "> **W2.** its text", on one line
    (the reviewer's line breaks and nested bullets would start a list inside
    the quote). */
@@ -7978,8 +7956,7 @@ function findInText(text, query, caseSensitive) {
    promises by kind. Check 17's placeholders and check 21's identity matches
    have counts of their own and are left out of `hazards`, so the panel never
    shows one card twice. MathJax typeset errors are excluded because they
-   require a render. `opts.posts`: the draft's recorded posts, whose answers
-   count for coverage. */
+   require a render. */
 function draftReadiness(text, opts) {
   text = typeof text === 'string' ? text : '';
   opts = opts || {};
@@ -8003,8 +7980,7 @@ function draftReadiness(text, opts) {
        review at all (null). */
     var rp = reviewPoints(opts.review), covered = 0;
     if (rp.points.length) {
-      /* A point answered in a recorded post (opts.posts) counts as answered. */
-      coverageWithPosts(rp.points, posted, opts.posts).forEach(function (c) { if (c.status !== 'missing') covered++; });
+      reviewCoverage(rp.points, posted).forEach(function (c) { if (c.status !== 'missing') covered++; });
     }
     coverage = { covered: covered, total: rp.points.length };
   }
@@ -8606,7 +8582,7 @@ function dropPosted(id) {
    unless something is stored under its key again. */
 function restoreOpenPosts(id) {
   if (!openPostsSeen || openPostsSeen.id !== id || readPosted(id).length) return;
-  writePosted(id, openPostsSeen.posts);
+  if (writePosted(id, openPostsSeen.posts)) refreshPostedViews(id); /* an open Posted dialog or Compare too */
 }
 function clearPostedNudge() {
   if (!postedNudge) return;
@@ -8618,7 +8594,6 @@ function refreshPostedViews(changedId) {
   renderDraftTabs();
   renderPromises();
   renderReady();
-  renderReview(); /* a point answered in a post counts as answered */
   if (postedDialog && !postedDialog.hidden && (!changedId || postedFor === changedId)) renderPostedDialog();
   if (historyDialog && !historyDialog.hidden && !compareView.hidden && (!changedId || historyFor === changedId)) {
     refreshComparePosted();
@@ -9387,16 +9362,16 @@ function renderReady() {
       return;
     }
     var posts = readPosted(d.id), hasPosts = posts.length > 0;
-    var postsKey = hasPosts ? serializePosted(posts) : ''; /* every post counts for coverage */
+    var newestPostText = hasPosts ? posts[posts.length - 1].text : null;
     var changed = hasPosts && postedChanged(text, posts);
     var review = draftReviewText(d.id);
     var entry = readyByDraft[d.id];
     if (!entry || entry.text !== text || entry.review !== review || entry.venue !== venue ||
-        entry.idKey !== idKey || entry.limit !== limit || entry.postsKey !== postsKey) {
+        entry.idKey !== idKey || entry.limit !== limit || entry.newestPostText !== newestPostText) {
       var shared = active && lastAnalysis && analyzedText === text && lastAnalysisKey === aKey ? lastAnalysis : null;
       entry = {
-        text: text, review: review, venue: venue, idKey: idKey, limit: limit, postsKey: postsKey,
-        r: draftReadiness(text, { limit: limit, review: review, analyze: analyzeOpts, analysis: shared, posts: posts })
+        text: text, review: review, venue: venue, idKey: idKey, limit: limit, newestPostText: newestPostText,
+        r: draftReadiness(text, { limit: limit, review: review, analyze: analyzeOpts, analysis: shared })
       };
     }
     next[d.id] = entry;
@@ -9822,7 +9797,7 @@ function renderDraftTabs() {
     var posts = readPosted(d.id), postMark = '', postTip = '';
     if (posts.length) {
       /* A text not read yet is no change: the mark waits for it. */
-      var last = posts[posts.length - 1], known = active ? !ta.readOnly : knownDraftText(d.id) !== null;
+      var last = posts[posts.length - 1], known = (!active || !ta.readOnly) && knownDraftText(d.id) !== null;
       var changed = known && postedChanged(text, posts);
       var memNote = postedInMemory(d.id) ? ' (kept in this window only: this browser keeps no data for this page)' : '';
       postTip = (changed ? 'Changed since post ' + posts.length + ' was posted ' + versionTime(last.at)
@@ -9847,7 +9822,9 @@ function renderDraftTabs() {
   }
   var noneDrafts = view.none.map(draftById).filter(Boolean);
   var canGroup = !papers.newer && prefixGroups(noneDrafts).length > 0;
-  var activePosts = readPosted(draftMeta.active), activeChanged = !ta.readOnly && postedChanged(ta.value, activePosts);
+  /* A text not read completely (loading, or a read that failed) is no change. */
+  var activeKnown = !ta.readOnly && knownDraftText(draftMeta.active) !== null;
+  var activePosts = readPosted(draftMeta.active), activeChanged = activeKnown && postedChanged(ta.value, activePosts);
   var postedLabel = activePosts.length
     ? 'Posted<span class="dpost ' + (activeChanged ? 'changed' : 'ok') + '" aria-hidden="true">' + (activeChanged ? '✓*' : '✓') + '</span>'
     : 'Mark posted';
@@ -11185,7 +11162,7 @@ function importDrafts(content, fileName, opts) {
     : 'Nothing was imported.') + (plan.same ? ' Already here: ' + plan.same + samePlace + '.' : '') +
     (left.length ? ' No room in this browser for ' + names(left) + ': delete drafts you no longer need, then import the file again.' : '');
   if (added.length && postedUnfit.length) {
-    msg += ' Could not save recorded posts in this browser for ' + names(postedUnfit) + ' (kept in this window only).';
+    msg += ' No room in this browser for the recorded posts of ' + names(postedUnfit) + ': the file still holds them.';
   }
   if (added.length && memberships.length && (!grouped || !papersStored)) {
     msg += ' Could not save their paper grouping in this browser: after a reload, they may appear under No paper.';
@@ -11336,8 +11313,9 @@ function renderPostedDialog() {
   var posts = readPosted(postedFor);
   postedShown = posts;
   postedMemNote.hidden = !postedInMemory(postedFor);
-  var changed = postedChanged(ta.value, posts);
+  var known = !ta.readOnly && knownDraftText(postedFor) !== null, changed = known && postedChanged(ta.value, posts);
   postedStatus.textContent = !posts.length ? 'Nothing recorded yet.'
+    : !known ? 'Post ' + posts.length + ' is recorded; the draft’s text has not loaded yet.'
     : changed ? 'The draft has changed since post ' + posts.length + '.'
     : 'The draft is unchanged since post ' + posts.length + '.';
   var html = '';
@@ -11453,7 +11431,7 @@ postedReplaceBtn.addEventListener('click', function () {
   if (target.text.trim() !== ta.value.trim() && !keepPostText(target.text, 'post ' + current.length)) return;
   /* Asking may have taken a while: another window's change since wins. */
   current = readPosted(postedFor);
-  if (postedDialog.hidden || postedFor !== draftMeta.active || postIndex(current, target) !== current.length - 1) {
+  if (postedDialog.hidden || postedFor !== draftMeta.active || !current.length || postIndex(current, target) !== current.length - 1) {
     showToast('Another window changed the recorded posts: check the list and try again.');
     renderPostedDialog();
     return;
@@ -11888,8 +11866,7 @@ viewPreviewBtn.parentNode.addEventListener('keydown', function (e) {
    shown, the list. Called on every analysis and on every change of the box. */
 function renderReview() {
   var r = parsedReview(), text = ta.value, lead = leadOf(text);
-  var posts = draftReady && reviewFor !== null ? readPosted(reviewFor) : [];
-  reviewCov = r.points.length ? coverageWithPosts(r.points, text.trim(), posts).map(function (c) {
+  reviewCov = r.points.length ? reviewCoverage(r.points, text.trim()).map(function (c) {
     if (c.start >= 0) { c.start += lead; c.end += lead; }
     return c;
   }) : [];
@@ -11927,8 +11904,7 @@ function renderReview() {
   var html = '';
   r.points.forEach(function (p, i) {
     var c = reviewCov[i];
-    var status = c.status === 'labelled' ? 'labelled' : c.status === 'quoted' ? 'quoted'
-      : c.status === 'posted' ? 'answered in post ' + (c.post + 1) : 'no part labelled ' + p.label;
+    var status = c.status === 'labelled' ? 'labelled' : c.status === 'quoted' ? 'quoted' : 'no part labelled ' + p.label;
     html += '<div class="rpoint ' + c.status + '"><button type="button" class="rgo" data-i="' + i + '" title="' +
       escHtml(p.field ? p.field + ': ' : '') + escHtml(p.text.slice(0, 600)) + '"><span class="rlabel">' + escHtml(p.label) +
       '</span><span class="rtext">' + escHtml(p.excerpt) + '</span><span class="rstatus">' + escHtml(status) + '</span></button>' +
@@ -12003,11 +11979,6 @@ reviewList.addEventListener('click', function (e) {
   if (!p || !c) return;
   if (btn.classList.contains('rquote')) {
     insertBlock(reviewQuote(p));
-    return;
-  }
-  if (c.status === 'posted') {
-    /* Answered in an earlier post, which the draft has moved on from. */
-    if (draftReady && !ta.readOnly && reviewFor === draftMeta.active) openPostedCompare(c.post);
     return;
   }
   if (c.start < 0) {

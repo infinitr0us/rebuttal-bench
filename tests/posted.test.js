@@ -262,50 +262,6 @@ test('draftsFile, readDraftsFile and importPlan round trip posted and drop bad e
   ]);
 });
 
-// The users write each round in the same draft: the follow-up no longer
-// repeats the rebuttal, which the reviewer has read in an earlier post.
-const REVIEW = [
-  'Weaknesses:',
-  '1. The method lacks ablations on the number of experts.',
-  '2. Missing comparison with Switch Transformer.',
-  'Questions:',
-  '- Why is the load-balancing loss weighted by 0.01?',
-].join('\n');
-const ROUND1 = '**W1.** We added ablations (Table R1).\n\n**W2.** We compare with Switch Transformer.\n\n**Q1.** It follows prior work.';
-const ROUND2 = 'Thank you for the follow-up. The weight was tuned on the validation set.';
-
-test('coverageWithPosts counts a point answered in a recorded post, naming the newest such post', () => {
-  const points = A.reviewPoints(REVIEW).points;
-  // No posts: exactly reviewCoverage.
-  assert.deepEqual(plain(A.coverageWithPosts(points, ROUND2, [])), plain(A.reviewCoverage(points, ROUND2)));
-  assert.deepEqual(plain(A.coverageWithPosts(points, ROUND2, null)), plain(A.reviewCoverage(points, ROUND2)));
-  // Round 2 in the same draft: the points come from post 1.
-  const posts = [{ at: 1, text: ROUND1 + '\n' }];
-  assert.deepEqual(plain(A.coverageWithPosts(points, ROUND2, posts)).map((c) => [c.label, c.status, c.post, c.start]),
-    [['W1', 'posted', 0, -1], ['W2', 'posted', 0, -1], ['Q1', 'posted', 0, -1]]);
-  // What the draft itself answers keeps its own status and offsets.
-  const both = ROUND2 + '\n\n**Q1.** Tuned in {0.001, 0.01, 0.1}.';
-  const cov = plain(A.coverageWithPosts(points, both, posts));
-  assert.deepEqual(cov.map((c) => c.status), ['posted', 'posted', 'labelled']);
-  assert.ok(cov[2].start >= 0);
-  // A later post that answers a point again is the one named.
-  const two = [{ at: 1, text: ROUND1 }, { at: 2, text: '**W2.** Now at 1B as well.' }];
-  assert.deepEqual(plain(A.coverageWithPosts(points, ROUND2, two)).map((c) => [c.label, c.post]),
-    [['W1', 0], ['W2', 1], ['Q1', 0]]);
-  // A post that answers nothing leaves the points open.
-  assert.deepEqual(plain(A.coverageWithPosts(points, ROUND2, [{ at: 1, text: 'Thanks.' }])).map((c) => c.status),
-    ['missing', 'missing', 'missing']);
-});
-
-test('draftReadiness counts the points answered in recorded posts', () => {
-  const without = plain(A.draftReadiness(ROUND2, { limit: 5000, review: REVIEW }));
-  assert.deepEqual(without.coverage, { covered: 0, total: 3 });
-  assert.equal(without.ready, false);
-  const withPosts = plain(A.draftReadiness(ROUND2, { limit: 5000, review: REVIEW, posts: [{ at: 1, text: ROUND1 }] }));
-  assert.deepEqual(withPosts.coverage, { covered: 3, total: 3 });
-  assert.equal(withPosts.ready, true);
-});
-
 test('importPlan: a draft with posts is here only when a draft of the same text holds its posts', () => {
   const posts = [{ at: 1, text: 'Round one.' }];
   // A fresh page has a blank draft; the cleared draft of the file has posts.
@@ -334,4 +290,16 @@ test('postedChanged reads line breaks as a textarea gives them', () => {
   assert.equal(A.postedChanged('Line one.\r\nLine two.\r\n', posts), false);
   assert.equal(A.postedChanged('Line one.\rLine two.', posts), false);
   assert.equal(A.postedChanged('Line one.\r\nLine three.', posts), true);
+});
+
+// The recheck's two blockers (codex-recheck-315): posts never complete a
+// review's coverage, so a follow-up in the same draft is judged as in 3.14.
+test('a cleared or follow-up draft is not ready for review points it does not answer itself', () => {
+  const review = 'Questions:\n- How many seeds did you use?\n\nCould you also report peak GPU memory?';
+  const posts = [{ at: 1, text: '**Q1.** We used five seeds.' }];
+  const cleared = plain(A.draftReadiness('', { limit: 5000, review, posts }));
+  assert.equal(cleared.ready, false);
+  const followUp = plain(A.draftReadiness('Thank you for the clarification.', { limit: 5000, review, posts }));
+  assert.equal(followUp.ready, false);
+  assert.equal(followUp.coverage.covered, 0);
 });
