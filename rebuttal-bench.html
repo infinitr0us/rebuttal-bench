@@ -7404,10 +7404,23 @@ function matchReviewCut(text, cut) {
   while (i < text.length && /[^\S\r\n]/.test(text.charAt(i))) i++;
   return i === text.length || /[\r\n]/.test(text.charAt(i)) ? i : -1;
 }
-/* A suggestion only. An administrative field can itself have two paragraphs. */
-function proposeReviewCut(text) {
+/* A suggestion only. An administrative field can itself have two paragraphs.
+   `from`: the cut of the post before (0 for the first), so a later post is
+   never offered a place above it. A forum copy's own header ("Official
+   Comment by Reviewer ab12") after some text is where a reply starts, at any
+   round; the last-field rule reads only the original review, since a bare
+   second reply under a first gives nothing to tell them apart. */
+function proposeReviewCut(text, from) {
   if (typeof text !== 'string') return null;
-  var lines = reviewLines(text), last = -1, field;
+  from = typeof from === 'number' && from > 0 ? from : 0;
+  var all = reviewLines(text), before = -1;
+  for (var h = 0; h < all.length; h++) {
+    if (all[h].start < from) continue;
+    if (/^\s*Official Comment by\b/i.test(all[h].text) && before > from) return { end: before, reply: all[h].start };
+    if (all[h].text.trim()) before = all[h].start + all[h].text.length;
+  }
+  if (from) return null;
+  var lines = all, last = -1, field;
   lines.forEach(function (l, i) {
     var f = reviewField(l.text);
     if (f) { last = i; field = f; }
@@ -12122,7 +12135,10 @@ function parsedReview() {
 function renderPlacement(r, posts, box) {
   var i = movingPost ? postIndex(posts, movingPost) : -1;
   if (i < 0) { movingPost = null; i = r.unplaced; }
-  var html = '', proposal = box.trim() && (i >= 0 || !posts.length) ? proposeReviewCut(box) : null;
+  /* Proposals start below the cut of the last placed post before this one. */
+  var from = 0;
+  for (var k = 0; k < i; k++) if (r.positions && r.positions[k] > from) from = r.positions[k];
+  var html = '', proposal = box.trim() && (i >= 0 || !posts.length) ? proposeReviewCut(box, from) : null;
   var opening = proposal ? escHtml(reviewExcerpt(box.slice(proposal.reply), 54)) : '';
   placementShown = null;
   if (i >= 0 && box.trim()) {

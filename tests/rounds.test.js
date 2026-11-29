@@ -38,6 +38,24 @@ test('propose a line before the blank only in the last non-point field with a va
     'Confidence: 4\n\nQuestions:\n- What next?']) assert.equal(A.proposeReviewCut(s), null);
 });
 
+test('propose at a forum header, at any round, and never above the previous cut', () => {
+  const head = (text) => 'Official Comment by Reviewer ab12\n27 Nov 2026, 09:14\nComment:\n' + text;
+  // A reply copied with its header: the cut ends the review's last line.
+  const one = review + '\n\n' + head(reply);
+  assert.deepEqual(plain(A.proposeReviewCut(one)), { end: review.length, reply: one.indexOf('Official Comment') });
+  // Round 3: post 1's cut ends the review; post 2 is offered the second header, not the first.
+  const two = one + '\n\n' + head('Still unclear.');
+  const second = two.lastIndexOf('Official Comment');
+  assert.deepEqual(plain(A.proposeReviewCut(two, review.length)), { end: one.length, reply: second });
+  // Below a cut there is no last-field rule: a bare second reply gets no proposal.
+  const bare = review + '\nConfidence: 4\n\n' + reply + '\n\nA second, bare reply.';
+  const cut1 = bare.indexOf(reply) - 2;
+  assert.ok(A.proposeReviewCut(bare));
+  assert.equal(A.proposeReviewCut(bare, cut1), null);
+  // A header right at the previous cut, with nothing between, is that round's own start.
+  assert.equal(A.proposeReviewCut(one, review.length), null);
+});
+
 test('reply points own every word once, even field names, labels, list markers and quoted lines', () => {
   const body = 'Summary: unfinished.\r\nRecommendation: lower.\r\n\r\n1. Timing:\r\n> quoted evidence\r\n2. Memory?\r\n\r\nW2: Could you repeat it?\r\n\r\nRating: 6';
   for (const header of ['', 'Comment: ', 'Title: My reply\r\nComment:\r\n', 'Title:\r\nRebuttal\r\n\r\nComment:\r\n']) {
