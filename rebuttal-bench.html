@@ -924,6 +924,8 @@ window.MathJax = {
   }
   .posted-preview.empty { color: var(--dim); font-style: italic; }
   .posted-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  /* Like Insert at cursor: a disabled Mark must not look clickable (its reason sits beside it). */
+  .posted-actions button:disabled { opacity: 0.55; cursor: default; filter: none; }
   .posted-reason { font-size: 12px; color: var(--dim); }
   .split-warn { margin: 0; padding: 6px 10px; font-size: 12px; color: var(--title-warn); border-bottom: 1px solid var(--line); }
   .group-row {
