@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.15.0 (unreleased)
+## 3.15.0 (2026-11-28)
 
 ### Posted
 - *Mark posted* in the draft tools records what you posted on OpenReview from a draft: the
@@ -28,9 +28,10 @@
   full, nothing is recorded and the dialog says so. *Export* and *Import* carry posts; a cleared
   draft with posts is imported even beside a blank draft, and 3.14 imports such a file and
   leaves the posts out.
-- The tabs also show the length of a draft another window just saved.
 
 ### Fixed
+- The draft tabs show the length of a draft another window has just saved; they kept the old
+  count until the next redraw.
 - The README still said OpenReview typesets each comment on its own; 3.14 corrected the page,
   and now the README says why a split part should stand alone.
 
