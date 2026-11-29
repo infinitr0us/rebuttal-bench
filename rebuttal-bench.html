@@ -7612,8 +7612,10 @@ function promiseKey(sentence) {
 
 /* Promises panel rows for one draft: `current` matches promisesIn(text, spans)
    with a `posted` flag; `earlier` holds commitments from recorded posts no
-   longer in `current`, deduplicated in post order with the newest post index. */
-function postedPromises(text, posts, spans) {
+   longer in `current`, deduplicated in post order with the newest post index.
+   `memo` (optional, {}) keeps each post's rows by its text: the panel runs on
+   every analysis, and a post's text never changes while the draft's does. */
+function postedPromises(text, posts, spans, memo) {
   var rawCurrent = promisesIn(text, spans);
   if (!posts || !posts.length) {
     return {
@@ -7629,7 +7631,12 @@ function postedPromises(text, posts, spans) {
   var earlierByKey = Object.create(null), earlier = [];
   posts.forEach(function (p, i) {
     if (!p || typeof p.text !== 'string') return;
-    promisesIn(p.text, null).forEach(function (r) {
+    var rows = memo ? memo['t' + p.text] : null;
+    if (!rows) {
+      rows = promisesIn(p.text, null);
+      if (memo) memo['t' + p.text] = rows;
+    }
+    rows.forEach(function (r) {
       var k = promiseKey(r.sentence);
       postedKeys[k] = true;
       if (currentKeys[k]) return;
@@ -9188,17 +9195,23 @@ function setListHtml(list, html) {
 
 /* Only changed bodies or posts need another pass through Marked. An unknown body
    stays distinct from an empty one, including during background reads. */
-var promisesByDraft = Object.create(null), promisesHtml = '';
+var promisesByDraft = Object.create(null), promisesHtml = '', postRowsMemo = Object.create(null);
 function renderPromises() {
-  var next = Object.create(null), html = '', count = 0, groups = [];
+  var next = Object.create(null), html = '', count = 0, groups = [], memo = Object.create(null);
   if (!draftReady) return [];
   openPaperDrafts().forEach(function (d) {
     var text = shownDraftText(d.id); /* textarea offsets when opened */
     var posts = readPosted(d.id), postsKey = posts.length ? serializePosted(posts) : '';
+    /* Carry each listed post's rows over to this render's memo, and only
+       those, so the memo never outgrows the posts shown. */
+    posts.forEach(function (p) {
+      var k = 't' + p.text;
+      if (postRowsMemo[k]) memo[k] = postRowsMemo[k];
+    });
     var entry = promisesByDraft[d.id];
     if (!entry || entry.text !== text || entry.postsKey !== postsKey) {
       var spans = text !== null && lastAnalysis && analyzedText === text ? lastAnalysis.spans : null;
-      var pp = postedPromises(text, posts, spans);
+      var pp = postedPromises(text, posts, spans, memo);
       entry = { text: text, postsKey: postsKey, hasPosts: posts.length > 0, current: pp.current, earlier: pp.earlier };
     }
     next[d.id] = entry;
@@ -9232,6 +9245,7 @@ function renderPromises() {
     html += '</section>';
   });
   promisesByDraft = next;
+  postRowsMemo = memo;
   var checklist = promiseChecklist(groups);
   if (!html) html = '<div class="lint-empty">No promises found in these drafts.</div>';
   if (promisesHtml !== html) { setListHtml(promisesList, html); promisesHtml = html; }

@@ -110,6 +110,15 @@ test('postedPromises tracks kept, new, dropped and repeated commitments across p
     unknown.earlier.map((r) => [A.promiseKey(r.sentence), r.post]),
     [[pDrop1, 0], [pDrop2, 1], [pKeep, 1]]
   );
+
+  // A memo of post rows gives the same answer and is reused for the next draft text.
+  const memo = Object.create(null);
+  assert.deepEqual(plain(A.postedPromises(draft, posts, null, memo)), plain(A.postedPromises(draft, posts, null)));
+  assert.deepEqual(Object.keys(memo).sort(), posts.map((p) => 't' + p.text).sort());
+  const cached = memo['t' + posts[0].text];
+  const edited = plain(A.postedPromises(pNew, posts, null, memo));
+  assert.equal(memo['t' + posts[0].text], cached);
+  assert.deepEqual(edited, plain(A.postedPromises(pNew, posts, null)));
 });
 
 test('promiseChecklist matches 3.14 without posts and groups Posted first when any draft has posts', () => {
