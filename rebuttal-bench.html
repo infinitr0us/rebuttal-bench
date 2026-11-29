@@ -6318,12 +6318,51 @@ function cleanDraftName(name) {
   return typeof name === 'string' ? name.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
 }
 
+var POSTS_MAX = 20;
+
+/* Recorded posts per draft: oldest first, stored as {"posts": [{at, text}, ...]}.
+   Never throws on malformed input; drops entries without a finite `at` and string `text`. */
+function parsePosted(raw) {
+  var v = raw;
+  if (typeof raw === 'string') { try { v = JSON.parse(raw); } catch (e) { v = null; } }
+  if (!v || typeof v !== 'object' || Object.prototype.toString.call(v.posts) !== '[object Array]') return [];
+  var out = [];
+  v.posts.forEach(function (p, i) {
+    if (p && typeof p.text === 'string' && typeof p.at === 'number' && isFinite(p.at)) {
+      out.push({ at: p.at, text: p.text, i: i });
+    }
+  });
+  out.sort(function (a, b) { return a.at - b.at || a.i - b.i; });
+  return out.map(function (p) { return { at: p.at, text: p.text }; });
+}
+
+function serializePosted(posts) {
+  var list = [];
+  if (Object.prototype.toString.call(posts) === '[object Array]') {
+    posts.forEach(function (p) {
+      if (p && typeof p.text === 'string' && typeof p.at === 'number' && isFinite(p.at)) {
+        list.push({ at: p.at, text: p.text });
+      }
+    });
+  }
+  return JSON.stringify({ posts: list });
+}
+
+/* True when the draft differs from its newest recorded post as posted (trimmed,
+   so a trailing newline alone is not a change). */
+function postedChanged(draftText, posts) {
+  if (!posts || !posts.length) return false;
+  var text = typeof draftText === 'string' ? draftText : '';
+  var last = posts[posts.length - 1];
+  return !last || typeof last.text !== 'string' || text.trim() !== last.text.trim();
+}
+
 var DRAFTS_FILE = 'rebuttal-bench-drafts';
 
-/* Every draft ({name, text, paper?, venue?}, in tab order) as the file Export
-   writes. A draft's paper (its name) and that paper's own venue are optional
-   fields of version 1: 3.12 reads only `name` and `text`, so it still imports
-   the file (ungrouped). */
+/* Every draft ({name, text, paper?, venue?, posted?}, in tab order) as the file
+   Export writes. A draft's paper (its name), that paper's own venue and its
+   recorded posts are optional fields of version 1: older versions read only the
+   fields they know and ignore the rest. */
 function draftsFile(drafts, now) {
   return JSON.stringify({
     format: DRAFTS_FILE, version: 1, exported: new Date(now).toISOString(),
@@ -6331,6 +6370,8 @@ function draftsFile(drafts, now) {
       var o = { name: d.name, text: d.text };
       if (typeof d.paper === 'string' && d.paper) o.paper = d.paper;
       if (typeof d.venue === 'string') o.venue = d.venue;
+      var ps = parsePosted({ posts: d.posted });
+      if (ps.length) o.posted = ps;
       return o;
     })
   }, null, 2) + '\n';
@@ -6358,6 +6399,12 @@ function readDraftsFile(content, fileName) {
         var got = { name: cleanDraftName(d.name) || 'Imported', text: d.text.replace(/\r\n?/g, '\n') };
         if (cleanDraftName(d.paper)) got.paper = cleanDraftName(d.paper);
         if (typeof d.venue === 'string' && (d.venue === '' || venueById(d.venue))) got.venue = d.venue;
+        if (d.posted !== undefined) {
+          var ps = parsePosted({ posts: d.posted });
+          if (ps.length) {
+            got.posted = ps.map(function (p) { return { at: p.at, text: p.text.replace(/\r\n?/g, '\n') }; });
+          }
+        }
         drafts.push(got);
       }
     });
@@ -7445,6 +7492,82 @@ function promisesIn(text, spans) {
     }
     consider(from, raw.length);
   });
+  return out;
+}
+
+/* Normalized promise sentence for matching the same commitment across edits and posts. */
+function promiseKey(sentence) {
+  return typeof sentence === 'string' ? sentence.replace(/\s+/g, ' ').trim() : '';
+}
+
+/* Promises panel rows for one draft: `current` matches promisesIn(text, spans)
+   with a `posted` flag; `earlier` holds commitments from recorded posts no
+   longer in `current`, deduplicated in post order with the newest post index. */
+function postedPromises(text, posts, spans) {
+  var rawCurrent = promisesIn(text, spans);
+  if (!posts || !posts.length) {
+    return {
+      current: rawCurrent.map(function (r) {
+        return { start: r.start, end: r.end, kind: r.kind, sentence: r.sentence, posted: false };
+      }),
+      earlier: []
+    };
+  }
+  var currentKeys = Object.create(null);
+  rawCurrent.forEach(function (r) { currentKeys[promiseKey(r.sentence)] = true; });
+  var postedKeys = Object.create(null);
+  var earlierByKey = Object.create(null), earlier = [];
+  posts.forEach(function (p, i) {
+    if (!p || typeof p.text !== 'string') return;
+    promisesIn(p.text, null).forEach(function (r) {
+      var k = promiseKey(r.sentence);
+      postedKeys[k] = true;
+      if (currentKeys[k]) return;
+      if (earlierByKey[k]) {
+        earlierByKey[k].post = i;
+      } else {
+        var row = { start: r.start, end: r.end, kind: r.kind, sentence: r.sentence, post: i };
+        earlierByKey[k] = row;
+        earlier.push(row);
+      }
+    });
+  });
+  var current = rawCurrent.map(function (r) {
+    return { start: r.start, end: r.end, kind: r.kind, sentence: r.sentence, posted: !!postedKeys[promiseKey(r.sentence)] };
+  });
+  return { current: current, earlier: earlier };
+}
+
+/* Checklist lines for Copy as checklist. With no posted drafts, matches 3.14
+   verbatim (no headings); otherwise splits into Posted and Not marked as posted,
+   omitting any empty group. */
+function promiseChecklist(groups) {
+  if (!groups || !groups.length) return [];
+  var anyPosts = false, allLines = [], postedLines = [], unpostedLines = [];
+  groups.forEach(function (g) {
+    if (!g) return;
+    if (g.hasPosts) anyPosts = true;
+    if (!g.rows) return;
+    g.rows.forEach(function (r) {
+      if (!r || r.kind !== 'will') return;
+      var line = '- [ ] ' + promiseKey(r.sentence) + ' (' + g.name + ')';
+      allLines.push(line);
+      if (r.posted) postedLines.push(line);
+      else unpostedLines.push(line);
+    });
+  });
+  if (!allLines.length) return [];
+  if (!anyPosts) return allLines;
+  var out = [];
+  if (postedLines.length) {
+    out.push('Posted');
+    postedLines.forEach(function (l) { out.push(l); });
+  }
+  if (unpostedLines.length) {
+    if (out.length) out.push('');
+    out.push('Not marked as posted');
+    unpostedLines.forEach(function (l) { out.push(l); });
+  }
   return out;
 }
 
