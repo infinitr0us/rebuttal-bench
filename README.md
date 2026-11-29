@@ -147,7 +147,7 @@ leave the browser: they autosave on this device only.
   reply's opening words, *Up to the caret's line*, *All of it*), and *Move* corrects it. Points
   a post answered then show *answered in post 1* (a click compares that post with the draft),
   and the reply's points are listed apart, in full, as C points under *Reply 1*: answer one by
-  quoting any of its sentences as a quote (`> ...`, which *Quote* inserts), or press *No answer
+  quoting one of its sentences whole as a quote (`> ...`, which *Quote* inserts), or press *No answer
   needed* (for a thank-you or a score) on it or on any open point; press again to undo. Once a
   post is recorded, text below the review's last score field is listed too (*After the
   review*), so a reply is never left out. *Ready to post* counts all of them, so a follow-up
