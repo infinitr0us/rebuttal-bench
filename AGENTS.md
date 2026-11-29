@@ -579,26 +579,43 @@ reviews and 111 real reviewer follow-ups, `replies-corpus/`, all git-ignored).
   the non-blank characters) of the part of the Review box it answered; `matchReviewCut` finds it
   again at a line end (the rest of that line blank). It is taken **only when the page knows the
   moment of posting**: the first copy of that text in this window (*Copy source*, *Copy
-  compact*). A post recorded otherwise (late, after a reload, from a paste, from 3.15, or whose
+  compact*), and only when the Review box holds exactly what it held at the draft's last edit in
+  this window and no reply shows below (a first copy after a reply was pasted captured the reply
+  in 96 of 97 corpus cases: `reviews/2026-11-29/codex-review-316`). A post recorded otherwise (late, after a reload, from a paste, from 3.15, or whose
   cut no longer matches) is **unplaced**: the Review tab asks which part it answered, with a
-  proposal (`proposeReviewCut`: a forum header "Official Comment by" at any round, or, for the
-  first post only, the text after a blank line in a last field without points; never above the
+  proposal (`proposeReviewCut`: the earliest of a forum header "Official Comment by" at any
+  round and, for the first post only, the first administrative field after the last field with
+  points whose value goes on after a blank line, tested above the first header; never above the
   previous cut, never applied unasked), *Up to the caret's line* and *All of it*. An unplaced post
   and every later one give no credit, and Ready names the boundary to place. A cut taken at
   *Mark as posted* would hold a reply already pasted, and Ready approved 96 of 97 corpus
   follow-ups that way (Fable). *Replace* keeps a post's cut; *Move* places it again.
 - **Segments.** Matching cuts split the box; the first part is read by `reviewPoints`, every
-  later one by `replyPoints`, which drops no word (only a leading `Comment:` label and a `Title:`
-  line), ends an item at every blank line (a second reply under a first never folds into it) and
-  keeps field words and `>` lines. Reply points are C, numbered on, under "Reply N", shown whole.
+  later one by `replyPoints`, which drops no word (only the `Comment:` and `Title:` labels, and
+  the forum's byline and date lines), ends an item at every blank line and at a new statement
+  after a list item (a second reply under a first never folds into it), keeps field words, `>`
+  lines and the title's text, and makes no point of a line without a letter or digit. Reply
+  points are C, numbered on, under "Reply N", shown whole. **With at least one post**, the text
+  after the first administrative field (after the last field with points) whose value goes on
+  after a blank line is read the same way, under "After the review", wherever the cuts are: a
+  reply there is never dropped, whatever cut a late copy, a wrong placement or a removed post
+  left. Without posts the review reads exactly as in 3.15 and the Review tab only notes the
+  unread text (two real reviews have a Final Justification running on; with posts its paragraphs
+  become points to quote or skip).
 - **Coverage** (`reviewProgress`, the only source for the Review tab, its badge, the skeleton and
   `draftReadiness`): the draft (labels and quotes, all points in one call), then a placed post at
   or below the point (`posted`, post coverage cached by text and points), then *No answer needed*
-  (`skipped`), else `missing`. A reply point is quoted by the opening of any of its sentences and
-  never covered by a label; *Quote* and the skeleton insert it without one. Without posts and
-  skips the result equals 3.15's `reviewCoverage` byte for byte (a test compares).
+  (`skipped`), else `missing`. A reply point is quoted by the opening of any of its sentences
+  **inside a blockquote** only (plain prose repeating a reviewer's sentence, a shared courtesy
+  opening, or the authors' own sentence the reviewer quoted made 22 real follow-ups "ready") and
+  never covered by a label; *Quote* and the skeleton insert it without one. A draft equal to its
+  newest placed post answers nothing below that post's cut (text written before a reply cannot
+  answer it). Without posts and skips the result equals 3.15's `reviewCoverage` byte for byte (a
+  test compares 369 cases). Accepted: an old quote kept in an edited draft counts for a reply that
+  repeats the quoted question word for word, since the draft still quotes and answers it.
 - **No answer needed**: `NOANSWER_PREFIX + id` (`rebuttal-bench-noanswer-<id>`, not under
-  `REVIEW_PREFIX`) holds hashes and lengths of normalized point texts; the toggle acts on the
+  `REVIEW_PREFIX`) holds hashes and lengths of point texts with only whitespace collapsed and
+  case folded (removing `_` made `test_set` and `testset` one key); the toggle acts on the
   row's key, re-reads before saving, follows the posts' storage rules, evicts the oldest stale key
   at 300, is deleted with its draft and pruned by tombstone; it is not exported. A draft
   re-created after a deletion elsewhere loses its skips.
