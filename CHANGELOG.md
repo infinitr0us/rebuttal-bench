@@ -26,8 +26,12 @@
 - After *Copy source* or *Copy compact* of a text not recorded yet, the message and a mark on
   *Mark posted* remind you to record the post, and the dialog then has what you copied selected.
 - Posts are kept in this browser only, apart from the drafts, like reviews: never in the
-  asynchronous store, the papers record or the settings. Deleting a draft deletes its posts.
-  *Export* and *Import* carry them; 3.14 imports such a file and leaves the posts out.
+  asynchronous store, the papers record or the settings. Deleting a draft deletes its posts, and
+  asks first even when the draft was cleared for the next round. With this browser's storage
+  full, nothing is recorded and the dialog says so. *Export* and *Import* carry posts; a cleared
+  draft with posts is imported even beside a blank draft, and 3.14 imports such a file and
+  leaves the posts out.
+- The tabs also show the length of a draft another window just saved.
 
 ### Fixed
 - The README still said OpenReview typesets each comment on its own; 3.14 corrected the page,

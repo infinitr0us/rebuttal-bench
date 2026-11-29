@@ -305,3 +305,33 @@ test('draftReadiness counts the points answered in recorded posts', () => {
   assert.deepEqual(withPosts.coverage, { covered: 3, total: 3 });
   assert.equal(withPosts.ready, true);
 });
+
+test('importPlan: a draft with posts is here only when a draft of the same text holds its posts', () => {
+  const posts = [{ at: 1, text: 'Round one.' }];
+  // A fresh page has a blank draft; the cleared draft of the file has posts.
+  const fresh = plain(A.importPlan([{ name: 'Draft 1', text: '', posted: [] }], [{ name: 'R2', text: '', posted: posts }]));
+  assert.equal(fresh.same, 0);
+  assert.deepEqual(fresh.add.map((d) => [d.name, d.posted.length]), [['R2', 1]]);
+  // The same export imported again adds nothing.
+  const again = plain(A.importPlan([{ name: 'R2', text: '', posted: posts }], [{ name: 'R2', text: '', posted: posts }]));
+  assert.equal(again.same, 1);
+  assert.equal(again.add.length, 0);
+  // A draft here with more posts than the file's holds them all.
+  const more = plain(A.importPlan([{ name: 'R2', text: 'x', posted: posts.concat([{ at: 2, text: 'Two.' }]) }],
+    [{ name: 'R2', text: 'x', posted: posts }]));
+  assert.equal(more.same, 1);
+  // Without posts in the file, by text alone, as in 3.14.
+  const old = plain(A.importPlan([{ name: 'R2', text: 'x', posted: posts }], [{ name: 'R2', text: 'x' }]));
+  assert.equal(old.same, 1);
+  // The same draft twice in one file: the second is already here.
+  const twice = plain(A.importPlan([], [{ name: 'R2', text: '', posted: posts }, { name: 'R2', text: '', posted: posts }]));
+  assert.equal(twice.add.length, 1);
+  assert.equal(twice.same, 1);
+});
+
+test('postedChanged reads line breaks as a textarea gives them', () => {
+  const posts = [{ at: 1, text: 'Line one.\nLine two.' }];
+  assert.equal(A.postedChanged('Line one.\r\nLine two.\r\n', posts), false);
+  assert.equal(A.postedChanged('Line one.\rLine two.', posts), false);
+  assert.equal(A.postedChanged('Line one.\r\nLine three.', posts), true);
+});

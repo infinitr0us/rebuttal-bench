@@ -2494,6 +2494,70 @@ try {
     switchDraft(home); deleteDraft(dOpen); await wait(40);
     return deletedLocal && prunedClosed && keptOpen || { deletedLocal, prunedClosed, keptOpen };`);
 
+  await check('a full storage refuses to record a post and holds none in memory, so a later event or save cannot drop or overwrite it', `
+    const home = draftMeta.active;
+    const id = createDraft('Full storage', 'Answer for round one.');
+    saveDraftMeta(); switchDraft(id); await wait(40);
+    openPostedDialog(); await wait(60);
+    const origSet = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) {
+      if (String(k).indexOf(POSTED_PREFIX) === 0) { const e = new Error('full'); e.name = 'QuotaExceededError'; throw e; }
+      return origSet.call(this, k, v);
+    };
+    postedMarkBtn.click(); await wait(20);
+    Storage.prototype.setItem = origSet;
+    const toastText = document.getElementById('toast').textContent;
+    const refused = localStorage.getItem(postedKey(id)) === null && readPosted(id).length === 0 &&
+      !postedInMemory(id) && /storage is full, so nothing was recorded/.test(toastText);
+    /* Another window records a post: this window reads it, nothing of its own over it. */
+    localStorage.setItem(postedKey(id), serializePosted([{ at: 5, text: 'Their post.' }]));
+    window.dispatchEvent(new StorageEvent('storage', { key: postedKey(id) })); await wait(20);
+    const theirs = readPosted(id).length === 1 && readPosted(id)[0].text === 'Their post.';
+    closePostedDialog();
+    window.confirm = () => true;
+    switchDraft(home); deleteDraft(id); await wait(40);
+    return refused && theirs || { refused, theirs, toastText };`);
+
+  await check('the open draft deleted in another window, its posts with it, comes back here with its posts', `
+    const home = draftMeta.active;
+    const id = createDraft('Open elsewhere', 'Round two text.');
+    saveDraftMeta();
+    const posts = [{ at: 1000, text: 'Round one text.' }];
+    writePosted(id, posts);
+    switchDraft(id); await wait(40);
+    const before = localStorage.getItem(postedKey(id));
+    /* Another window's Delete: its posts go first, then the list. */
+    localStorage.removeItem(postedKey(id));
+    window.dispatchEvent(new StorageEvent('storage', { key: postedKey(id), newValue: null })); await wait(20);
+    const theirs = JSON.parse(localStorage.getItem(DRAFTS_KEY));
+    theirs.list = theirs.list.filter((d) => d.id !== id); theirs.gone[id] = Date.now() + 1000; theirs.saved = Date.now() + 1000;
+    localStorage.setItem(DRAFTS_KEY, JSON.stringify(theirs)); localStorage.removeItem(keyOfDraft(id));
+    window.dispatchEvent(new StorageEvent('storage', { key: DRAFTS_KEY, newValue: JSON.stringify(theirs) })); await wait(60);
+    const back = !!draftById(id) && draftMeta.active === id && localStorage.getItem(postedKey(id)) === before;
+    window.confirm = () => true;
+    switchDraft(home); deleteDraft(id); await wait(40);
+    return back || { listed: !!draftById(id), stored: localStorage.getItem(postedKey(id)), before };`);
+
+  await check('Delete asks before removing a cleared draft with posts, and Escape in the paste box closes Posted', `
+    const home = draftMeta.active;
+    const id = createDraft('Cleared for round two', '');
+    saveDraftMeta();
+    writePosted(id, [{ at: 1000, text: 'Round one.' }]);
+    switchDraft(id); await wait(40);
+    let asked = '';
+    window.confirm = (m) => { asked = m; return false; };
+    deleteDraft(id); await wait(20);
+    const stillThere = !!draftById(id) && /1 recorded post/.test(asked);
+    openPostedDialog(); await wait(80);
+    const radio = postedChoices.querySelector('input[value="paste"]'); radio.checked = true;
+    postedChoices.dispatchEvent(new Event('change')); await wait(20);
+    const frameDoc = postedPasteSlot.querySelector('iframe').contentDocument;
+    frameDoc.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(20);
+    const closed = postedDialog.hidden;
+    window.confirm = () => true;
+    switchDraft(home); deleteDraft(id); await wait(40);
+    return stillThere && closed || { stillThere, asked, closed };`);
+
   await check('Promises marks kept/new/earlier commitments, opens Compare on earlier click, and copies Posted first as checklist', `
     const home = draftMeta.active, wasOpen = promisesBox.open;
     const pid = newPaperId();

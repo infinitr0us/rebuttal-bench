@@ -1531,7 +1531,7 @@ window.MathJax = {
       <button type="button" class="modal-x" data-close aria-label="Close">×</button>
     </div>
     <p class="modal-note">Record what you posted on OpenReview from this draft, so Promises, Compare and the tabs can tell it from later edits. Kept in this browser and in Export.</p>
-    <p class="modal-note warn" id="postedMemNote" hidden>Kept in this window only: this browser's storage is full.</p>
+    <p class="modal-note warn" id="postedMemNote" hidden>Kept in this window only: this browser keeps no data for this page, so these posts last until you leave it.</p>
     <div class="posted-body">
       <p class="posted-status" id="postedStatus"></p>
       <div id="postedList" class="posted-list"></div>
@@ -6459,12 +6459,14 @@ function serializePosted(posts) {
 }
 
 /* True when the draft differs from its newest recorded post as posted (trimmed,
-   so a trailing newline alone is not a change). */
+   so a trailing newline alone is not a change, and with line breaks as a
+   textarea gives them, so a copy stored with CR LF is no change either). */
 function postedChanged(draftText, posts) {
   if (!posts || !posts.length) return false;
   var text = typeof draftText === 'string' ? draftText : '';
   var last = posts[posts.length - 1];
-  return !last || typeof last.text !== 'string' || text.trim() !== last.text.trim();
+  return !last || typeof last.text !== 'string' ||
+    text.replace(/\r\n?/g, '\n').trim() !== last.text.replace(/\r\n?/g, '\n').trim();
 }
 
 var DRAFTS_FILE = 'rebuttal-bench-drafts';
@@ -6529,20 +6531,44 @@ function readDraftsFile(content, fileName) {
    whose text no known draft has yet, under a name no draft of its scope has
    yet. The scope is the paper a draft is (or goes) in, so paper 2's "R1"
    stays "R1" beside paper 1's; texts are compared across scopes, so an Export
-   imported again adds nothing. Nothing is ever replaced; `same` counts the
-   drafts already there and `sameIn` lists the scope each one is in. Other
-   fields of an incoming draft are kept. */
+   imported again adds nothing. An incoming draft with posts ({posted: [{at,
+   text}]}) is there only when a draft of the same text holds all its posts
+   (`posted` on the existing drafts too). Nothing is ever replaced; `same`
+   counts the drafts already there and `sameIn` lists the scope each one is
+   in. Other fields of an incoming draft are kept. */
 function importPlan(existing, incoming) {
   var texts = Object.create(null), names = Object.create(null), add = [], same = 0, sameIn = [];
+  var withPosts = Object.create(null); /* text -> [{scope, posted}] of every draft with that text */
   var scopeOf = function (d) { return typeof d.scope === 'string' ? d.scope : ''; };
+  var postsOf = function (d) { return Object.prototype.toString.call(d.posted) === '[object Array]' ? d.posted : []; };
+  function remember(d) {
+    texts['t' + d.text] = { scope: scopeOf(d) };
+    (withPosts['t' + d.text] = withPosts['t' + d.text] || []).push({ scope: scopeOf(d), posted: postsOf(d) });
+  }
+  /* A draft holds every post of `mine` (same time and text). */
+  function holds(theirs, mine) {
+    return mine.every(function (p) {
+      return theirs.some(function (q) { return q.at === p.at && q.text === p.text; });
+    });
+  }
   existing.forEach(function (d) {
-    if (typeof d.text === 'string') texts['t' + d.text] = { scope: scopeOf(d) }; /* null: a text not known here */
+    if (typeof d.text === 'string') remember(d); /* null: a text not known here */
     names[scopeOf(d) + '\n' + d.name.toLowerCase()] = true;
   });
   incoming.forEach(function (d) {
     var known = texts['t' + d.text];
+    /* With posts, a draft is here only with its posts: a draft cleared for
+       the next round has a blank text, which a fresh page's draft has too
+       (codex-review-315). Without posts, by its text alone, as before. */
+    if (known && postsOf(d).length) {
+      known = null;
+      (withPosts['t' + d.text] || []).some(function (e) {
+        if (holds(e.posted, postsOf(d))) { known = { scope: e.scope }; return true; }
+        return false;
+      });
+    }
     if (known) { same++; sameIn.push(known.scope); return; }
-    texts['t' + d.text] = { scope: scopeOf(d) };
+    remember(d);
     var name = d.name, n = 2, scope = scopeOf(d);
     while (names[scope + '\n' + name.toLowerCase()]) name = d.name.slice(0, 34) + ' (' + n++ + ')';
     names[scope + '\n' + name.toLowerCase()] = true;
@@ -8527,42 +8553,60 @@ function pendingKey(key) { return key + '-pending'; }
 /* ---- recorded posts per draft (localStorage only, never the asynchronous store) ----
    The key's presence with at least one post is the mark: nothing about posting
    goes into the papers record, prefs, History's keys or the draft list. Uses its
-   own localStorage.setItem (never fallbackSet) so refused writes stay in memory
-   without a later retry writing an old value over another window's newer one,
-   and never gives up History versions to make room. */
+   own localStorage.setItem (never fallbackSet, whose memory copy and retries
+   could write an old list over another window's newer one) and never gives up
+   History versions to make room. A write refused for space changes nothing and
+   says so: a list held in memory instead was overwritten or dropped by another
+   window's older event or newer save (codex-review-315). Only a browser that
+   keeps no data for the page holds posts in memory (`postedMem`), where no
+   other window shares them. */
 var POSTED_PREFIX = 'rebuttal-bench-posted-';
 var postedMem = Object.create(null);
 var lastCopied = null;      /* {draftId, from, text, kind: 'source' | 'compact'} */
 var lastCompactCopy = null; /* latest Copy compact in this window */
 var postedNudge = false;
+/* The open draft's posts as this window last saw them, while it had any: a
+   draft deleted in another window (whose Delete removes its posts) and
+   re-created here, because it is open here, gets them back. Not cleared by
+   another window's change, which arrives before the deletion does. */
+var openPostsSeen = null;   /* {id, posts} */
+var POSTED_FULL = 'This browser’s storage is full, so nothing was recorded. Delete drafts or versions you no longer need, then try again.';
 
 function postedKey(id) { return POSTED_PREFIX + id; }
-function postedInMemory(id) { return !!id && Object.prototype.hasOwnProperty.call(postedMem, id); }
+function postedInMemory(id) { return !canLocalRead && !!id && Object.prototype.hasOwnProperty.call(postedMem, id); }
 function readPosted(id) {
   if (!id) return [];
-  if (postedInMemory(id)) return postedMem[id].slice();
-  return parsePosted(storedValue(postedKey(id)));
+  var list = canLocalRead ? parsePosted(storedValue(postedKey(id))) : (postedMem[id] || []).slice();
+  if (list.length && id === draftMeta.active) openPostsSeen = { id: id, posts: list };
+  return list;
 }
+/* True when stored; false when storage refused it, and then nothing changed. */
 function writePosted(id, posts) {
   var key = postedKey(id), list = parsePosted({ posts: posts });
-  if (!list.length) {
-    delete postedMem[id];
-    if (canLocalRead) { try { localStorage.removeItem(key); } catch (e) {} }
-    return true;
-  }
-  if (canLocalRead) {
+  if (!canLocalRead) {
+    if (list.length) postedMem[id] = list;
+    else delete postedMem[id];
+  } else {
     try {
-      localStorage.setItem(key, serializePosted(list));
-      delete postedMem[id];
-      return true;
-    } catch (e) {}
+      if (list.length) localStorage.setItem(key, serializePosted(list));
+      else localStorage.removeItem(key);
+    } catch (e) {
+      return false;
+    }
   }
-  postedMem[id] = list;
-  return false;
+  if (id === draftMeta.active) openPostsSeen = list.length ? { id: id, posts: list } : null;
+  return true;
 }
 function dropPosted(id) {
   delete postedMem[id];
+  if (openPostsSeen && openPostsSeen.id === id) openPostsSeen = null;
   if (canLocalRead) { try { localStorage.removeItem(postedKey(id)); } catch (e) {} }
+}
+/* The open draft is re-created after a deletion elsewhere: its posts too,
+   unless something is stored under its key again. */
+function restoreOpenPosts(id) {
+  if (!openPostsSeen || openPostsSeen.id !== id || readPosted(id).length) return;
+  writePosted(id, openPostsSeen.posts);
 }
 function clearPostedNudge() {
   if (!postedNudge) return;
@@ -8581,14 +8625,9 @@ function refreshPostedViews(changedId) {
   }
 }
 window.addEventListener('storage', function (e) {
-  if (e.key === null) {
-    postedMem = Object.create(null);
-    refreshPostedViews(null);
-  } else if (e.key.indexOf(POSTED_PREFIX) === 0) {
-    var id = e.key.slice(POSTED_PREFIX.length);
-    delete postedMem[id];
-    refreshPostedViews(id);
-  }
+  /* Posts are read from storage at every use: an event only redraws. */
+  if (e.key === null) refreshPostedViews(null);
+  else if (e.key.indexOf(POSTED_PREFIX) === 0) refreshPostedViews(e.key.slice(POSTED_PREFIX.length));
 });
 window.addEventListener('pageshow', function (e) {
   if (e.persisted) refreshPostedViews(null);
@@ -9237,7 +9276,7 @@ function renderPromises() {
     if (!entry || entry.text !== text || entry.postsKey !== postsKey) {
       var spans = text !== null && lastAnalysis && analyzedText === text ? lastAnalysis.spans : null;
       var pp = postedPromises(text, posts, spans, memo);
-      entry = { text: text, postsKey: postsKey, hasPosts: posts.length > 0, current: pp.current, earlier: pp.earlier };
+      entry = { text: text, postsKey: postsKey, posts: posts, hasPosts: posts.length > 0, current: pp.current, earlier: pp.earlier };
     }
     next[d.id] = entry;
     var groupRows = [];
@@ -9300,25 +9339,33 @@ function openDraftSelection(id, target) {
   if (!draftById(id)) return;
   switchDraft(id);
   if (draftMeta.active !== id) return;
+  pendingComparePost = null; /* the latest click decides what happens once the draft loads */
   if (ta.readOnly) pendingSelection = target; /* unlockDraft checks the text it actually read */
   else applyDraftSelection(target);
 }
-function openPostedCompare(postIndex) {
+/* History's Compare with a post of the open draft: `post` is the post itself
+   ({at, text}, found again in the list as stored now, which another window
+   may have changed while the draft loaded) or an index into that list. */
+function openPostedCompare(post) {
   var posts = readPosted(draftMeta.active);
-  if (!posts[postIndex]) {
+  var i = typeof post === 'number' ? (posts[post] ? post : -1) : post ? postIndex(posts, post) : -1;
+  if (i < 0) {
     renderPromises();
     showToast('That post is no longer recorded for this draft.');
     return;
   }
+  /* A dialog the author opened while the draft loaded stays in front. */
+  if (document.querySelector('.modal:not([hidden])') || (tableDialog && tableDialog.open)) return;
   openHistory();
-  openCompare('posted-' + postIndex);
+  openCompare('posted-' + i);
 }
-function openDraftComparePost(id, postIndex) {
+function openDraftComparePost(id, post) {
   if (!draftById(id)) return;
   switchDraft(id);
   if (draftMeta.active !== id) return;
-  if (ta.readOnly) pendingComparePost = postIndex;
-  else openPostedCompare(postIndex);
+  pendingSelection = null;
+  if (ta.readOnly) pendingComparePost = post;
+  else openPostedCompare(post);
 }
 /* Per-draft readiness cache (by draft id and inputs) for the Ready to post
    panel. Rendered only while the panel is open so closed drafts cost nothing. */
@@ -9485,7 +9532,7 @@ function startBodyLoad(id) {
     if (res.pending && id !== draftMeta.active && typeof res.value === 'string') storeDraft(res.value, key);
     /* Its text is known now: the Promises panel and the pointer cards read it. */
     if (id !== draftMeta.active) {
-      if (draftReady) { renderPromises(); renderReady(); }
+      if (draftReady) { renderDraftTabs(); renderPromises(); renderReady(); } /* the tab's length and post mark too */
       refreshReviewerCards();
     }
     return res;
@@ -9519,6 +9566,7 @@ function adoptDraftMeta(theirs) {
    read shows it holds no newer text from another device and the local copy
    is still this one: a window that saved meanwhile wins. */
 function recreateOpenDraft() {
+  restoreOpenPosts(draftMeta.active);
   recreateBody(draftMeta.active);
 }
 /* The same for draft `id`, which may no longer be the open one (a switch
@@ -9773,10 +9821,12 @@ function renderDraftTabs() {
     var active = d.id === draftMeta.active, text = draftText(d.id), n = text.trim().length;
     var posts = readPosted(d.id), postMark = '', postTip = '';
     if (posts.length) {
-      var last = posts[posts.length - 1], changed = postedChanged(text, posts);
-      var memNote = postedInMemory(d.id) ? ' (kept in this window only: this browser\'s storage is full)' : '';
+      /* A text not read yet is no change: the mark waits for it. */
+      var last = posts[posts.length - 1], known = active ? !ta.readOnly : knownDraftText(d.id) !== null;
+      var changed = known && postedChanged(text, posts);
+      var memNote = postedInMemory(d.id) ? ' (kept in this window only: this browser keeps no data for this page)' : '';
       postTip = (changed ? 'Changed since post ' + posts.length + ' was posted ' + versionTime(last.at)
-        : 'Posted ' + versionTime(last.at) + ' (post ' + posts.length + ')') + memNote;
+        : 'Posted ' + versionTime(last.at) + ' (post ' + posts.length + ')' + (known ? '' : ', text not loaded yet')) + memNote;
       postMark = '<span class="dpost ' + (changed ? 'changed' : 'ok') + '" aria-label="' +
         (changed ? 'Changed since posted' : 'Posted') + '" title="' + escAttr(postTip) + '">' +
         (changed ? '✓*' : '✓') + '</span>';
@@ -9797,7 +9847,7 @@ function renderDraftTabs() {
   }
   var noneDrafts = view.none.map(draftById).filter(Boolean);
   var canGroup = !papers.newer && prefixGroups(noneDrafts).length > 0;
-  var activePosts = readPosted(draftMeta.active), activeChanged = postedChanged(ta.value, activePosts);
+  var activePosts = readPosted(draftMeta.active), activeChanged = !ta.readOnly && postedChanged(ta.value, activePosts);
   var postedLabel = activePosts.length
     ? 'Posted<span class="dpost ' + (activeChanged ? 'changed' : 'ok') + '" aria-hidden="true">' + (activeChanged ? '✓*' : '✓') + '</span>'
     : 'Mark posted';
@@ -9806,7 +9856,7 @@ function renderDraftTabs() {
     : activePosts.length
       ? (activeChanged ? 'Changed since post ' + activePosts.length + ' was posted ' + versionTime(activePosts[activePosts.length - 1].at)
         : 'Posted ' + versionTime(activePosts[activePosts.length - 1].at) + ' (post ' + activePosts.length + ')') +
-        (postedInMemory(draftMeta.active) ? ' (kept in this window only: this browser\'s storage is full)' : '') +
+        (postedInMemory(draftMeta.active) ? ' (kept in this window only: this browser keeps no data for this page)' : '') +
         ' · Record or compare posted copies'
       : 'Record what you posted on OpenReview from this draft';
   draftTools.innerHTML = '<button type="button" class="dtool" data-act="rename" title="Rename the open draft (F2)">Rename</button>' +
@@ -9836,6 +9886,7 @@ function openDraft(id) {
   pendingSelection = null;
   pendingComparePost = null;
   postedNudge = false;
+  openPostsSeen = null; /* the draft opened sets it again when its posts are read */
   /* Dialogs work on the draft being left: History's versions, Split's parts,
      Posted copies, the table about to be inserted. */
   if (historyDialog && !historyDialog.hidden) closeHistory();
@@ -9888,10 +9939,12 @@ function unlockDraft(id, res) {
     pendingSelection = null;
     applyDraftSelection(sel);
   } else if (pendingComparePost !== null) {
-    var postIndex = pendingComparePost;
+    var post = pendingComparePost;
     pendingComparePost = null;
-    openPostedCompare(postIndex);
+    openPostedCompare(post);
   }
+  /* The Posted dialog opened while the text loaded describes it now. */
+  if (postedDialog && !postedDialog.hidden) renderPostedDialog();
 }
 
 function switchDraft(id) {
@@ -9988,8 +10041,12 @@ function deleteDraft(id) {
   /* With papers, drafts of several papers share names ("R2"): say whose. */
   var pid = paperOfDraft(id), named = !papersView(draftMeta.list, papers).papers.length ? ''
     : pid ? ' of ' + paperName(papers, pid) : ' (no paper)';
-  if ((draftText(id).trim() || (typeof stored === 'string' && stored.trim())) &&
-      !window.confirm('Delete the draft “' + d.name + '”' + named + '? Its text cannot be brought back.')) return;
+  /* Posts are text too, even when the draft was cleared for the next round. */
+  var postCount = readPosted(id).length;
+  if ((draftText(id).trim() || (typeof stored === 'string' && stored.trim()) || postCount) &&
+      !window.confirm('Delete the draft “' + d.name + '”' + named + '? Its text' +
+        (postCount ? ' and ' + postCount + (postCount === 1 ? ' recorded post' : ' recorded posts') : '') +
+        ' cannot be brought back.')) return;
   var i = draftMeta.list.indexOf(d);
   draftMeta.list.splice(i, 1);
   draftMeta.gone[id] = Math.max(Date.now(), d.at + 1);
@@ -10252,6 +10309,7 @@ window.addEventListener('storage', function (e) {
   /* Another window saved a draft's text: the Promises panel reads every
      draft, a pointer card the drafts other than the open one. */
   else if (draftReady && draftMeta.list.some(function (d) { return e.key === keyOfDraft(d.id); })) {
+    renderDraftTabs(); /* its length, and whether it changed since its newest post */
     renderPromises();
     renderReady();
     if (e.key !== draftKey) refreshReviewerCards();
@@ -11055,7 +11113,7 @@ function importDrafts(content, fileName, opts) {
   });
   /* Only texts known here count as already here; unknown ones keep their names. */
   var plan = importPlan(draftMeta.list.map(function (d) {
-    return { name: d.name, text: knownDraftText(d.id), scope: view.paperOf[d.id] || '' };
+    return { name: d.name, text: knownDraftText(d.id), scope: view.paperOf[d.id] || '', posted: readPosted(d.id) };
   }), incoming);
   var showPlaces = hasPapers || newPaperMode || incoming.some(function (d) { return !!(d._targetPid || d._newPaper); });
   var samePlace = showPlaces ? formatSameIn(plan.sameIn, function (scope) {
@@ -11208,6 +11266,10 @@ function loadPostedPasteBox() {
     postedPasteInput = frame.contentDocument.getElementById('postedPasteInput');
     themePostedPasteBox();
     postedPasteInput.addEventListener('input', updatePostedPreview);
+    /* The frame is a document of its own: Escape there closes the dialog too. */
+    frame.contentDocument.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { e.preventDefault(); closePostedDialog(); }
+    });
     updatePostedPreview();
   });
   if (postedPasteSlot.firstChild) postedPasteSlot.replaceChild(frame, postedPasteSlot.firstChild);
@@ -11356,11 +11418,24 @@ postedMarkBtn.addEventListener('click', function () {
   }
   var at = current.length ? Math.max(Date.now(), current[current.length - 1].at + 1) : Date.now();
   var next = current.concat([{ at: at, text: chosen }]);
-  var ok = writePosted(postedFor, next);
+  if (!writePosted(postedFor, next)) { showToast(POSTED_FULL); renderPostedDialog(); return; }
   postedNudge = false;
   refreshPostedViews(postedFor);
-  showToast('Recorded post ' + next.length + (ok ? '.' : ' (kept in this window only: this browser\'s storage is full).'));
+  showToast('Recorded post ' + next.length + '.');
 });
+/* Keep a post's text, which nothing else can rebuild, as a version of the
+   open draft before it is replaced or removed: true when History holds it,
+   or when the author agrees to go on without it (storage full). */
+function keepPostText(text, what) {
+  keepVersion('posted copy', text);
+  if (readHistory(draftMeta.active).some(function (v) { return v.text === text; })) return true;
+  return window.confirm('History could not keep a copy of ' + what + ', because this browser’s storage is full. Go on anyway? Its text cannot be brought back.');
+}
+/* The index of `post` (by time and text) in the draft's list as stored now, or -1. */
+function postIndex(list, post) {
+  for (var k = list.length - 1; k >= 0; k--) if (list[k].at === post.at && list[k].text === post.text) return k;
+  return -1;
+}
 postedReplaceBtn.addEventListener('click', function () {
   if (postedDialog.hidden || postedFor !== draftMeta.active) return;
   var refusal = recordPostedRefusal(postedFor);
@@ -11375,13 +11450,20 @@ postedReplaceBtn.addEventListener('click', function () {
     return;
   }
   if (target.text.trim() === chosen) { updatePostedPreview(); return; }
-  if (target.text.trim() !== ta.value.trim()) keepVersion('posted copy', target.text);
+  if (target.text.trim() !== ta.value.trim() && !keepPostText(target.text, 'post ' + current.length)) return;
+  /* Asking may have taken a while: another window's change since wins. */
+  current = readPosted(postedFor);
+  if (postedDialog.hidden || postedFor !== draftMeta.active || postIndex(current, target) !== current.length - 1) {
+    showToast('Another window changed the recorded posts: check the list and try again.');
+    renderPostedDialog();
+    return;
+  }
   var at = current.length > 1 ? Math.max(Date.now(), current[current.length - 2].at + 1) : Date.now();
   current[current.length - 1] = { at: at, text: chosen };
-  var ok = writePosted(postedFor, current);
+  if (!writePosted(postedFor, current)) { showToast(POSTED_FULL); renderPostedDialog(); return; }
   postedNudge = false;
   refreshPostedViews(postedFor);
-  showToast('Replaced post ' + current.length + (ok ? '.' : ' (kept in this window only: this browser\'s storage is full).'));
+  showToast('Replaced post ' + current.length + '.');
 });
 postedDialog.addEventListener('click', function (e) {
   if (e.target === postedDialog || e.target.closest('[data-close]')) { closePostedDialog(); return; }
@@ -11407,16 +11489,19 @@ postedDialog.addEventListener('click', function (e) {
     var num = rIdx + 1;
     if (!window.confirm('Remove post ' + num + ' (' + versionTime(rTarget.at) + ')?')) return;
     if (postedDialog.hidden || postedFor !== draftMeta.active) return;
-    var list = readPosted(postedFor), match = -1;
-    for (var k = list.length - 1; k >= 0; k--) {
-      if (list[k].at === rTarget.at && list[k].text === rTarget.text) { match = k; break; }
+    if (postIndex(readPosted(postedFor), rTarget) < 0) { showToast('That post is no longer there: the list was refreshed.'); renderPostedDialog(); return; }
+    if ((ta.readOnly || rTarget.text.trim() !== ta.value.trim()) && !keepPostText(rTarget.text, 'post ' + num)) return;
+    /* The list as stored now, so another window's change to another post stays. */
+    var list = readPosted(postedFor), match = postIndex(list, rTarget);
+    if (postedDialog.hidden || postedFor !== draftMeta.active || match < 0) {
+      showToast('That post is no longer there: the list was refreshed.');
+      renderPostedDialog();
+      return;
     }
-    if (match < 0) { showToast('That post is no longer there: the list was refreshed.'); renderPostedDialog(); return; }
-    if (ta.readOnly || rTarget.text.trim() !== ta.value.trim()) keepVersion('posted copy', rTarget.text);
     list.splice(match, 1);
-    var ok = writePosted(postedFor, list);
+    if (!writePosted(postedFor, list)) { showToast('This browser’s storage is full, so nothing was removed.'); renderPostedDialog(); return; }
     refreshPostedViews(postedFor);
-    showToast('Removed post ' + num + (ok ? '.' : ' (kept in this window only: this browser\'s storage is full).'));
+    showToast('Removed post ' + num + '.');
   }
 });
 document.addEventListener('keydown', function (e) {
@@ -11600,7 +11685,7 @@ promisesList.addEventListener('click', function (e) {
   var eid = earlier.getAttribute('data-draft'), eEntry = promisesByDraft[eid];
   var eRow = eEntry && eEntry.earlier[Number(earlier.getAttribute('data-earlier'))];
   if (!eRow) return;
-  openDraftComparePost(eid, eRow.post);
+  openDraftComparePost(eid, eEntry.posts[eRow.post]); /* the post itself: its index may change while the draft loads */
 });
 copyPromises.addEventListener('click', function () {
   var lines = renderPromises(); /* include edits and renames since the last analysis */
@@ -12330,7 +12415,8 @@ function afterMainCopy(id, src, copied, kind, baseMsg) {
   var trimmed = copied.trim();
   var posts = readPosted(id);
   var alreadyNewest = posts.length > 0 && posts[posts.length - 1].text.trim() === trimmed;
-  if (!trimmed || alreadyNewest || src === EXAMPLE) return baseMsg;
+  /* The last copy decides: one already recorded ends an earlier copy's reminder. */
+  if (!trimmed || alreadyNewest || src === EXAMPLE || ta.readOnly) { clearPostedNudge(); return baseMsg; }
   postedNudge = true;
   renderDraftTabs();
   return baseMsg + '. After posting it, click Mark posted to record it.';
