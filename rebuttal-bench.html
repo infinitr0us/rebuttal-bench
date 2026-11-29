@@ -7432,20 +7432,61 @@ function proposeReviewCut(text, from) {
     }
   }
   if (from) return header;
-  var admin = false, end = -1, blank = false;
+  /* A comment form's Title or Comment right after an administrative field
+     is a reply pasted as the forum shows it, not the review's own field:
+     taken for the review's last field with points, it moved the review's end
+     into the reply (codex-recheck-316, R2). */
+  lastPoint = -1;
+  var prevField = null;
+  for (var p = 0; p < limit; p++) {
+    var pf = fields[p];
+    if (!pf) continue;
+    var formAfterAdmin = prevField && !prevField.letter && REPLY_FORM_FIELD.test(pf.name.trim());
+    if (pf.letter && !formAfterAdmin && !/^\s*#{1,6}\s+[^:：]+$/.test(lines[p].text)) lastPoint = p;
+    prevField = pf;
+  }
+  var admin = false, end = -1, blank = false, valueSeen = false, oneLine = false, scoreField = false;
+  var seenAdmin = false, lastEnd = -1;
+  function formFieldAfter(from) {
+    for (var j = from + 1; j < limit; j++) {
+      if (fields[j] && !REPLY_FORM_FIELD.test(fields[j].name.trim()) && !/^\s*#{1,6}\s/.test(lines[j].text)) return true;
+    }
+    return false;
+  }
   for (var k = Math.max(0, lastPoint); k < limit; k++) {
-    var l = lines[k], field = fields[k];
+    var l = lines[k], field = fields[k], body = l.text.trim();
     if (field) {
+      if (seenAdmin && k > lastPoint && REPLY_FORM_FIELD.test(field.name.trim())) return { end: lastEnd, reply: l.start };
       admin = !field.letter;
-      end = field.rest.trim() ? l.start + l.text.length : -1;
+      if (admin && k > lastPoint) seenAdmin = true;
+      var rest = field.rest.trim();
+      end = rest ? l.start + l.text.length : -1;
       blank = false;
-    } else if (admin && l.text.trim()) {
-      if (blank) return { end: end, reply: l.start };
+      valueSeen = !!rest;
+      scoreField = admin && REVIEW_LAST_SCORE.test(field.name.trim());
+      oneLine = scoreField && !!rest && REVIEW_SCORE_VALUE.test(rest);
+    } else if (admin && body) {
+      /* A score is one line ("Confidence: 4: You are confident ..."): what
+         follows it is not the field's, blank line or not (one Enter before a
+         pasted reply hid its first paragraph: codex-recheck-316, R1). A text
+         field's second paragraph is a reply only when no field of the form
+         follows: "Details Of Ethics Concerns" runs over paragraphs and the
+         review goes on with Rating and Confidence. */
+      if (oneLine || (blank && !formFieldAfter(k))) return { end: end, reply: l.start };
+      if (!valueSeen) {
+        valueSeen = true;
+        oneLine = scoreField && REVIEW_SCORE_VALUE.test(body);
+      }
       end = l.start + l.text.length;
     } else if (admin && end >= 0) blank = true;
+    if (body) lastEnd = l.start + l.text.length;
   }
   return header;
 }
+/* Fields a comment form shows, and the scores that end a review form. */
+var REPLY_FORM_FIELD = /^(?:title|comments?)$/i;
+var REVIEW_LAST_SCORE = /^(?:(?:overall |reviewer )?(?:rating|confidence|recommendation)|code of conduct(?: acknowledgement)?|responsible reviewing acknowledgement|first time reviewer|flag for ethics review)$/i;
+var REVIEW_SCORE_VALUE = /^(?:\d+(?:\.\d+)?(?=$|[\s:\/.)\u2013-])|(?:yes|no)[.!]?$)/i;
 
 /* A point is one contiguous slice of the clipboard. A form separates its
    title and comment; only its labels, byline and date are chrome. */
@@ -7617,27 +7658,37 @@ function reviewCoverage(points, draft) {
         counts[opening] = (counts[opening] || 0) + 1;
       }
     }
+    var strict = [];
     if (p.reply) {
-      /* A numeric list marker is not the first sentence of its item. */
+      /* A numeric list marker is not the first sentence of its item. A reply
+         point is quoted by a **whole** sentence, compared exactly (only
+         emphasis and code markers dropped): an opening it shares with
+         another question, or an identifier that differs by an underscore,
+         answered the wrong point (codex-recheck-316, R4 and R5). */
       var marker = REVIEW_ITEM.exec(words);
-      var prose = marker && words.slice(marker[0].length).trim() ? reviewNeedle(words.slice(marker[0].length)) : full;
-      var sentences = prose.replace(/([.!?]["')\]]*)\s+|([。？！])\s*/g, '$1$2\n').split('\n');
-      sentences.forEach(add);
+      var prose = marker && words.slice(marker[0].length).trim() ? words.slice(marker[0].length) : words;
+      prose.replace(/([.!?]["')\]]*)\s+|([。？！])\s*/g, '$1$2\n').split('\n').forEach(function (s) {
+        var needle = reviewNeedle(s);
+        if (!needle || openings.indexOf(needle) >= 0) return;
+        openings.push(needle);
+        strict.push(strictReplyNeedle(s));
+      });
     } else add(full);
-    return { full: full, openings: openings };
+    return { full: full, openings: openings, strict: strict };
   });
   return points.map(function (p, index) {
     var part = !p.reply && labels[p.label];
     if (part) return { label: p.label, status: 'labelled', start: part.start, end: part.end };
     var needle = needles[index];
     for (var j = 0; j < needle.openings.length; j++) {
-      var opening = needle.openings[j], probe = counts[opening] > 1 ? needle.full : opening;
+      var opening = needle.openings[j], probe = p.reply || counts[opening] <= 1 ? opening : needle.full;
       var hit = flat.indexOf(probe);
       while (hit >= 0) {
         var start = at[hit], end = at[hit + probe.length - 1] + 1;
         var inside = true;
         if (p.reply) {
           for (var q = start; q < end; q++) if (!quoted[q]) { inside = false; break; }
+          if (inside && strictReplyNeedle(draft.slice(start, end)) !== needle.strict[j]) inside = false;
         }
         if (inside && (probe.length >= 15 || (quoted[start] &&
             !(hit && REVIEW_WORD.test(flat.charAt(hit - 1)) && REVIEW_WORD.test(probe.charAt(0))) &&
@@ -7653,6 +7704,12 @@ function reviewCoverage(points, draft) {
 
 function reviewNeedle(s) {
   return s.replace(/[*_`]/g, '').replace(/[\s>]+/g, ' ').trim().toLowerCase();
+}
+/* Like reviewNeedle, but an underscore inside a word stays: `test_set` is
+   not `testset`. One at a word's edge is emphasis (`_why_`) and goes. */
+function strictReplyNeedle(s) {
+  return s.replace(/[*`]/g, '').replace(/(^|[^\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, '$1')
+    .replace(/[\s>]+/g, ' ').trim().toLowerCase();
 }
 function skipKey(p) {
   var needle = p.text.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -11781,9 +11838,11 @@ postedDialog.addEventListener('click', function (e) {
     var rIdx = Number(remBtn.getAttribute('data-posted-remove')), rTarget = postedShown[rIdx];
     if (!rTarget) return;
     var num = rIdx + 1;
+    if (marksReplyStart(postedFor, rTarget)) return;
     if (!window.confirm('Remove post ' + num + ' (' + versionTime(rTarget.at) + ')?')) return;
     if (postedDialog.hidden || postedFor !== draftMeta.active) return;
     if (postIndex(readPosted(postedFor), rTarget) < 0) { showToast('That post is no longer there: the list was refreshed.'); renderPostedDialog(); return; }
+    if (marksReplyStart(postedFor, rTarget)) return;
     if ((ta.readOnly || rTarget.text.trim() !== ta.value.trim()) && !keepPostText(rTarget.text, 'post ' + num)) return;
     /* The list as stored now, so another window's change to another post stays. */
     var list = editablePosts(postedFor), match = postIndex(list, rTarget);
@@ -11798,6 +11857,23 @@ postedDialog.addEventListener('click', function (e) {
     showToast('Removed post ' + num + '.');
   }
 });
+/* A placed post with a later placed post below it marks where a reply
+   starts: removed, the review would run on into that reply and read its
+   question as part of an answered point (codex-recheck-316, R3). Says so and
+   returns true when it refuses. */
+function marksReplyStart(id, post) {
+  var box = draftReviewText(id), posts = readPosted(id), i = postIndex(posts, post);
+  var at = i >= 0 ? matchReviewCut(box, posts[i].review) : -1;
+  if (at < 0) return false;
+  for (var k = i + 1; k < posts.length; k++) {
+    if (matchReviewCut(box, posts[k].review) > at) {
+      showToast('Post ' + (i + 1) + ' marks where the reviewer’s reply starts, so it stays while post ' + (k + 1) +
+        ' follows it. Use Replace to correct its text, or remove the later post first.');
+      return true;
+    }
+  }
+  return false;
+}
 document.addEventListener('keydown', function (e) {
   if (e.key === 'Escape' && !postedDialog.hidden) closePostedDialog();
 });

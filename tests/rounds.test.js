@@ -34,8 +34,55 @@ test('propose a line before the blank only in the last non-point field with a va
     const box = prefix + '\r\n \t\r\n\r\n' + reply;
     assert.deepEqual(plain(A.proposeReviewCut(box)), { end: prefix.length, reply: box.indexOf(reply) });
   }
-  for (const s of [review, review + '\n\n' + reply, 'Rating:\n\n' + reply, 'Rating: 4\nNo break',
+  for (const s of [review, review + '\n\n' + reply, 'Rating:\n\n' + reply,
     'Confidence: 4\n\nQuestions:\n- What next?']) assert.equal(A.proposeReviewCut(s), null);
+});
+
+test('a score is one line: what follows it starts the reply, blank line or not (codex-recheck-316 R1)', () => {
+  for (const last of ['Confidence: 4: You are confident in your assessment.', 'Confidence:\n4', 'Code Of Conduct: Yes', 'Rating: 4']) {
+    const prefix = review + '\n' + last;
+    for (const gap of ['\n', '\n\n']) {
+      const box = prefix + gap + reply + '\n\nThanks for your help.';
+      assert.deepEqual(plain(A.proposeReviewCut(box)), { end: prefix.length, reply: box.indexOf(reply) }, last + JSON.stringify(gap));
+    }
+  }
+  // Near misses: a text-valued field runs on without a blank line, and one more field is no reply.
+  assert.equal(A.proposeReviewCut(review + '\nFinal Justification: The rebuttal helped.\nIt addressed my concerns.'), null);
+  assert.equal(A.proposeReviewCut(review + '\nRating: 4\nConfidence: 3'), null);
+  // A text field in paragraphs with the form going on below is the review's (a real ICLR review).
+  const ethics = review + '\nFlag For Ethics Review: Yes, Potentially harmful insights\nDetails Of Ethics Concerns:\n' +
+    'Reliability:\n\nLack of Human Oversight: no expert checks the ideas.\n\nRating: 3: reject\nConfidence: 5: certain\nCode Of Conduct: Yes';
+  assert.equal(A.proposeReviewCut(ethics), null);
+  assert.equal(plain(A.proposeReviewCut(ethics + '\n' + reply)).reply, (ethics + '\n' + reply).indexOf(reply));
+  // With a post, the question after a single Enter is a point of its own, never dropped.
+  const box = review + '\nConfidence: 4\nCould you also report peak GPU memory?\n\nThanks for your help.';
+  const r = A.reviewProgress(box, '**C7.** Fixed.\n\n**Q1.** Five.', [post(answer, review + '\nConfidence: 4')], []);
+  assert.ok(plain(r.points).some((p) => /peak GPU memory/.test(p.text) && p.reply));
+});
+
+test('a comment form after the review starts the reply, its title kept (codex-recheck-316 R2)', () => {
+  const form = 'Title:\nCould you also report peak GPU memory?\nComment:\nThank you for the update.';
+  const second = 'Official Comment by Reviewer ab12\n27 Nov 2026, 09:14\nComment:\nMy score is unchanged.';
+  const box = review + '\nConfidence: 4\n\n' + form + '\n\n' + second;
+  const p = plain(A.proposeReviewCut(box));
+  assert.equal(p.reply, box.indexOf('Title:'));
+  const r = A.reviewProgress(box, 'Thank you.', [post(answer, review + '\nConfidence: 4')], []);
+  assert.ok(plain(r.points).some((q) => /peak GPU memory/.test(q.text)));
+  // Without an administrative field before it, Comment stays a field of the review.
+  assert.equal(A.proposeReviewCut('Questions:\n- Why?\nComment:\nA remark.'), null);
+});
+
+test('a reply point is quoted only by a whole sentence, compared exactly (codex-recheck-316 R4, R5)', () => {
+  const two = [{ text: 'What is the accuracy on `test_set`?', reply: true, label: 'C1' },
+    { text: 'What is the accuracy on `testset`?', reply: true, label: 'C2' }];
+  const cov = plain(A.reviewCoverage(two, '> What is the accuracy on `test_set`?\n\nIt is 91%.')).map((c) => c.status);
+  assert.deepEqual(cov, ['quoted', 'missing']);
+  const mem = [{ text: 'Could you report the peak GPU memory for the inference configuration?', reply: true, label: 'C1' }];
+  assert.equal(plain(A.reviewCoverage(mem, '> Could you report the peak GPU memory for the training configuration?\n\n12 GB.'))[0].status, 'missing');
+  assert.equal(plain(A.reviewCoverage(mem, '> Could you report the peak GPU memory for the inference configuration?\n\n4 GB.'))[0].status, 'quoted');
+  // Emphasis at a word's edge is no difference.
+  const em = [{ text: '_Why_ was the weight not tuned?', reply: true, label: 'C1' }];
+  assert.equal(plain(A.reviewCoverage(em, '> _Why_ was the weight not tuned?'))[0].status, 'quoted');
 });
 
 test('propose at a forum header, at any round, and never above the previous cut', () => {

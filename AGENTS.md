@@ -584,9 +584,13 @@ reviews and 111 real reviewer follow-ups, `replies-corpus/`, all git-ignored).
   in 96 of 97 corpus cases: `reviews/2026-11-29/codex-review-316`). A post recorded otherwise (late, after a reload, from a paste, from 3.15, or whose
   cut no longer matches) is **unplaced**: the Review tab asks which part it answered, with a
   proposal (`proposeReviewCut`: the earliest of a forum header "Official Comment by" at any
-  round and, for the first post only, the first administrative field after the last field with
-  points whose value goes on after a blank line, tested above the first header; never above the
-  previous cut, never applied unasked), *Up to the caret's line* and *All of it*. An unplaced post
+  round and, for the first post only and above the first header, after the last field with
+  points: a line after a closing score's one-line value (`REVIEW_LAST_SCORE`, e.g. `Confidence:
+  4: ...`, blank line or not, since one Enter before a pasted reply hid its first paragraph), a
+  comment form's `Title:` or `Comment:` right after an administrative field (a reply pasted as
+  the forum shows it, not a field of the review), or a text field's paragraph after a blank line
+  when no field of the form follows (an ethics-concerns field runs over paragraphs and the review
+  goes on); never above the previous cut, never applied unasked), *Up to the caret's line* and *All of it*. An unplaced post
   and every later one give no credit, and Ready names the boundary to place. A cut taken at
   *Mark as posted* would hold a reply already pasted, and Ready approved 96 of 97 corpus
   follow-ups that way (Fable). *Replace* keeps a post's cut; *Move* places it again.
@@ -605,10 +609,12 @@ reviews and 111 real reviewer follow-ups, `replies-corpus/`, all git-ignored).
 - **Coverage** (`reviewProgress`, the only source for the Review tab, its badge, the skeleton and
   `draftReadiness`): the draft (labels and quotes, all points in one call), then a placed post at
   or below the point (`posted`, post coverage cached by text and points), then *No answer needed*
-  (`skipped`), else `missing`. A reply point is quoted by the opening of any of its sentences
-  **inside a blockquote** only (plain prose repeating a reviewer's sentence, a shared courtesy
-  opening, or the authors' own sentence the reviewer quoted made 22 real follow-ups "ready") and
-  never covered by a label; *Quote* and the skeleton insert it without one. A draft equal to its
+  (`skipped`), else `missing`. A reply point is quoted by **a whole sentence** of it **inside a
+  blockquote** only, compared exactly but for emphasis and code markers (`strictReplyNeedle`:
+  an opening shared with another question, or `test_set` against `testset`, answered the wrong
+  point: `reviews/2026-11-29/codex-recheck-316`; plain prose repeating a reviewer's sentence, a
+  shared courtesy opening, or the authors' own sentence the reviewer quoted made 22 real
+  follow-ups "ready" before quotes had to be blockquotes) and never covered by a label; *Quote* and the skeleton insert it without one. A draft equal to its
   newest placed post answers nothing below that post's cut (text written before a reply cannot
   answer it). Without posts and skips the result equals 3.15's `reviewCoverage` byte for byte (a
   test compares 369 cases). Accepted: an old quote kept in an edited draft counts for a reply that
@@ -619,6 +625,13 @@ reviews and 111 real reviewer follow-ups, `replies-corpus/`, all git-ignored).
   row's key, re-reads before saving, follows the posts' storage rules, evicts the oldest stale key
   at 300, is deleted with its draft and pruned by tombstone; it is not exported. A draft
   re-created after a deletion elsewhere loses its skips.
+- **Removing a post** that marks where a reply starts (a later post is placed below it) is
+  refused (`marksReplyStart`): the review would run on into that reply and read its question as
+  part of an answered point. *Replace* corrects it.
+- Known limits, accepted (`reviews/2026-11-29/neon-final-316`, none in the 111 real replies):
+  forum lines other than the byline and date (`(modified: ...)`, `Readers: Everyone`, a Senior
+  Area Chair's or Program Chairs' byline) are reply points to skip; *Quote* on a reply point that
+  starts with a link, inline HTML or a split code fence is not recognized as its quote.
 - **Ready**: an empty draft is never ready and is counted apart; a posted row lists open points;
   coverage shows its skip count. Export leaves `review` out (Import gives unplaced posts), and
   posts keep fields this version does not know. A 3.15 window that writes a draft's posts drops

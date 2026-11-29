@@ -2542,6 +2542,32 @@ try {
     switchDraft(home); deleteDraft(id); await wait(40);
     return back || { listed: !!draftById(id), stored: localStorage.getItem(postedKey(id)), before };`);
 
+  const removeReview = 'Questions:\n- How many seeds did you use?';
+  const removeReply = 'Could you also report peak GPU memory?';
+  await check('Remove refuses a post that marks where a reply starts while a later post follows it (codex-recheck-316 R3)', `
+    const home = draftMeta.active;
+    const id = createDraft('Two rounds', 'Round two.');
+    saveDraftMeta();
+    const box = ${JSON.stringify(removeReview)} + '\\n\\n' + ${JSON.stringify(removeReply)};
+    fallbackSet(reviewKey(id), box);
+    writePosted(id, [
+      { at: 1000, text: '**Q1.** Five seeds.', review: reviewFingerprint(${JSON.stringify(removeReview)}) },
+      { at: 2000, text: 'Round two.', review: reviewFingerprint(box) }
+    ]);
+    switchDraft(id); await wait(80);
+    openPostedDialog(); await wait(80);
+    let asked = false;
+    window.confirm = () => { asked = true; return true; };
+    const oldest = postedList.querySelector('[data-posted-remove="0"]');
+    oldest.click(); await wait(40);
+    const refused = readPosted(id).length === 2 && !asked && /marks where the reviewer’s reply starts/.test(document.getElementById('toast').textContent);
+    postedList.querySelector('[data-posted-remove="1"]').click(); await wait(40);
+    const newestGoes = readPosted(id).length === 1 && readPosted(id)[0].at === 1000;
+    closePostedDialog();
+    window.confirm = () => true;
+    switchDraft(home); deleteDraft(id); await wait(40);
+    return refused && newestGoes || { refused, newestGoes, asked, posts: readPosted(id).length };`);
+
   await check('Delete asks before removing a cleared draft with posts, and Escape in the paste box closes Posted', `
     const home = draftMeta.active;
     const id = createDraft('Cleared for round two', '');
