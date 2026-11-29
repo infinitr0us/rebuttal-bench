@@ -636,7 +636,11 @@ reviews and 111 real reviewer follow-ups, `replies-corpus/`, all git-ignored).
 - Known limits, accepted (`reviews/2026-11-29/neon-final-316`, none in the 111 real replies):
   forum lines other than the byline and date (`(modified: ...)`, `Readers: Everyone`, a Senior
   Area Chair's or Program Chairs' byline) are reply points to skip; *Quote* on a reply point that
-  starts with a link, inline HTML or a split code fence is not recognized as its quote.
+  starts with a link, inline HTML or a split code fence is not recognized as its quote; a second
+  reply pasted as a form without its header keeps its `Comment:` label in its point's text; a
+  short generic title point ("Thank you", "Reply") can be quoted by the body's quote
+  (`codex-confirm-316`, `neon-confirm-316`). The review loop ran four rounds; later rounds found
+  only narrower variants of how pasted replies are split and when a quote counts.
 - **Ready**: an empty draft is never ready and is counted apart; a posted row lists open points;
   coverage shows its skip count. Export leaves `review` out (Import gives unplaced posts), and
   posts keep fields this version does not know. A 3.15 window that writes a draft's posts drops
