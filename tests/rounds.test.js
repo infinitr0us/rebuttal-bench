@@ -66,7 +66,12 @@ test('all 111 archived replies retain every word in source order', {
 }, () => {
   const rows = fs.readFileSync(corpus, 'utf8').trim().split('\n').map(JSON.parse);
   assert.equal(rows.length, 111);
-  for (const { reply_bare: text } of rows) checkRoundTrip(text, text, A.replyPoints(text));
+  for (const { reply_bare: text, reply_with_header: form } of rows) {
+    checkRoundTrip(text, text, A.replyPoints(text));
+    const body = form.indexOf('\nComment:\n') + '\nComment:\n'.length;
+    assert.ok(body >= '\nComment:\n'.length);
+    checkRoundTrip(form, form.slice(body), A.replyPoints(form).filter(p => p.start >= body));
+  }
 });
 
 test('segments use distinct ordered offsets, while an unplaced post blocks its own and later credit', () => {
@@ -105,6 +110,12 @@ test('draft, post, skip and missing take precedence, with short sentence quotes 
   }
 });
 
+test('reply numbers follow even a reviewer-supplied C label beyond exact Number arithmetic', () => {
+  const original = 'Comments:\nC9999999999999999: Fix the key.';
+  const result = A.reviewProgress(original + '\n\nFirst.\n\nSecond.', '', [post('Answered.', original)]);
+  assert.deepEqual(plain(result.points.map(p => p.label)), ['C9999999999999999', 'C10000000000000000', 'C10000000000000001']);
+});
+
 test('an old quote of a review point repeated in a reply does not quote its new concern', () => {
   const question = 'How many seeds did you use in the main experiments of Table 2?';
   const box = 'Questions: ' + question;
@@ -113,6 +124,40 @@ test('an old quote of a review point repeated in a reply does not quote its new 
   const posts = [post(draft, box)];
   assert.deepEqual(states(A.reviewProgress(complete, draft, posts)), ['quoted', 'missing']);
   assert.deepEqual(states(A.reviewProgress(complete, '> Which number is right?', posts)), ['posted', 'quoted']);
+});
+
+test('a numbered reply is quoted by its sentence, never by the list number alone', () => {
+  const points = A.replyPoints('1. Please measure peak memory.');
+  assert.equal(A.reviewCoverage(points, '> 1. An unrelated question.')[0].status, 'missing');
+  assert.equal(A.reviewCoverage(points, '> Please measure peak memory.')[0].status, 'quoted');
+});
+
+test('an original review point keeps its skip after renumbering but loses it when its words change', () => {
+  const points = A.reviewPoints('Questions:\n- Which unit?').points;
+  const skipped = [A.skipKey(points[0])];
+  const box = 'Questions:\n- What split?\n- Which unit?';
+  assert.deepEqual(states(A.reviewProgress(box, '', [], skipped)), ['missing', 'skipped']);
+  assert.deepEqual(states(A.reviewProgress(box + ' Seconds?', '', [], skipped)), ['missing', 'missing']);
+});
+
+test('unplaced posts leave an unresolved boundary even if the draft still labels every original point', () => {
+  const box = review + '\nConfidence: 4\n\n' + reply;
+  const opts = { review: box, posts: [{ at: 1, text: answer }] };
+  const r = A.draftReadiness(answer + '\n\nThank you.', opts);
+  assert.deepEqual(plain(r.coverage), { covered: 2, total: 2, unplaced: 1 });
+  assert.equal(r.ready, false);
+  assert.equal(A.draftReadiness(answer, { review }).ready, true);
+});
+
+test('removing or editing an earlier post invalidates its cached evidence while the newest stays unchanged', () => {
+  const cache = {}, first = post(answer, review), box = review + '\n\n' + reply;
+  const later = post('> Could you report peak memory?', box, 2);
+  const progress = posts => A.reviewProgress(box, '', posts, [], cache);
+  assert.deepEqual(states(progress([first, later])), ['posted', 'posted', 'posted']);
+  assert.deepEqual(states(progress([{ ...first, text: 'Thank you.' }, later])), ['missing', 'missing', 'posted']);
+  const unplaced = [{ ...first, review: null }, later];
+  assert.deepEqual(states(progress(unplaced)), states(A.reviewProgress(box, '', unplaced)));
+  assert.deepEqual(states(progress([first])), ['posted', 'posted', 'missing']);
 });
 
 test('3.15 folded and dropped replies stay open until quoted or skipped, and a cleared draft stays empty', () => {
@@ -138,7 +183,7 @@ test('coverage bytes match the released 3.15 page without posts and skips', () =
         JSON.stringify(old.reviewCoverage(old.reviewPoints(box).points, draft)));
     }
   }
-  const draft = [{ name: 'Reviewer', text: 'Updated.', posted: [{ at: 1, text: 'Sent.' }] }];
+  const draft = [{ name: 'Reviewer', text: 'Updated.', posted: [{ text: 'Sent.', at: 1 }] }];
   assert.equal(A.draftsFile(draft, 0), old.draftsFile(draft, 0));
 });
 

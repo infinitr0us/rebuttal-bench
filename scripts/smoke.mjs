@@ -89,11 +89,11 @@ await send('Runtime.enable', {}, sessionId);
 await send('Page.enable', {}, sessionId);
 
 /* Run an async function body in the page and return its (JSON) value. */
-async function inPage(body) {
+async function inPage(body, sid = sessionId) {
   const r = await send('Runtime.evaluate', {
     expression: `(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)); ${body} })()`,
     awaitPromise: true, returnByValue: true, userGesture: true,
-  }, sessionId);
+  }, sid);
   if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
   return r.result.value;
 }
@@ -2435,6 +2435,7 @@ try {
     const src = 'Table:\\n\\n| Method | Acc |\\n| --- | --- |\\n| A | 1 |';
     const cid = createDraft('Copy Remind', src);
     saveDraftMeta(); switchDraft(cid); await wait(700);
+    reviewInput.value = 'Questions: Which unit?'; reviewEdited();
     let copied = null;
     Object.defineProperty(navigator, 'clipboard', { configurable: true,
       value: { writeText: (t) => { copied = t; return Promise.resolve(); } } });
@@ -2446,6 +2447,7 @@ try {
     draftTools.querySelector('[data-act="posted"]').click(); await wait(40);
     const srcPre = selectedPostedChoice() === 'draft' && !draftTools.querySelector('[data-act="posted"]').classList.contains('nudge');
     closePostedDialog();
+    reviewInput.value += '\\n\\nAnother question?'; reviewEdited();
     copyCompactBtn.click(); await wait(80);
     const cmpToast = toast.textContent;
     const cmpRemind = /^Copied the compact form:/.test(cmpToast) &&
@@ -2454,6 +2456,7 @@ try {
     draftTools.querySelector('[data-act="posted"]').click(); await wait(40);
     const cmpPre = !postedCompactOpt.hidden && selectedPostedChoice() === 'compact' && chosenPostedText() === copied.trim();
     postedMarkBtn.click(); await wait(30);
+    const compactCut = matchReviewCut(reviewInput.value, readPosted(cid)[0].review) === reviewInput.value.length;
     closePostedDialog();
     copyCompactBtn.click(); await wait(80);
     const quietToast = toast.textContent;
@@ -2465,8 +2468,8 @@ try {
     const clearedOnEdit = !draftTools.querySelector('[data-act="posted"]').classList.contains('nudge');
     window.confirm = () => true;
     switchDraft(home); deleteDraft(cid); await wait(40);
-    return srcRemind && srcPre && cmpRemind && cmpPre && quietAfterMark && nudgedAgain && clearedOnEdit ||
-      { srcRemind, srcPre, cmpRemind, cmpPre, quietAfterMark, nudgedAgain, clearedOnEdit, srcToast, cmpToast, quietToast };`);
+    return srcRemind && srcPre && cmpRemind && cmpPre && compactCut && quietAfterMark && nudgedAgain && clearedOnEdit ||
+      { srcRemind, srcPre, cmpRemind, cmpPre, compactCut, quietAfterMark, nudgedAgain, clearedOnEdit, srcToast, cmpToast, quietToast };`);
 
   await check('Deleting a draft removes its posted key; cross-window deletion prunes closed drafts and keeps the open draft', `
     const home = draftMeta.active;
@@ -2772,6 +2775,164 @@ try {
     if (!wasR && readyBox.open) { readyBox.querySelector('summary').click(); await wait(20); }
     switchDraft(home); deleteDraft(id); await wait(40);
     return same || { before, after };`);
+
+  /* The page and its released predecessor share origin storage in separate tabs. */
+  {
+    const original = 'Questions:\n- How many seeds did you use?\n\nConfidence: 4';
+    const reply = 'Thank you. Could you report peak memory?\n\nI retain my score.';
+    const setup = await inPage(`
+      const home = draftMeta.active, view = prefs.view, ready = readyBox.open;
+      const id = createDraft('Discussion rounds', '**Q1.** Five seeds.');
+      const blank = createDraft('Spare round', '');
+      saveDraftMeta(); switchDraft(id); showView('review'); readyBox.open = true;
+      return { id, blank, home, view, ready };`);
+    const id = JSON.stringify(setup.id), originalText = JSON.stringify(original), box = JSON.stringify(original + '\n\n' + reply);
+    const helpers = `
+      const id = ${id}, original = ${originalText}, box = ${box};
+      const setBox = value => { reviewInput.value = value; reviewInput.dispatchEvent(new Event('input')); };
+      const row = () => readyList.querySelector('[data-draft="' + id + '"]');
+      const skips = () => [...reviewList.querySelectorAll('.rskip')];
+      const place = how => reviewPlacement.querySelector('[data-cut="' + how + '"]').click();`;
+    await check('Copy then Mark places the first copy for its draft and Ready shows posted, 2 open and empty', helpers + `
+      while (!reviewInput) await wait(20);
+      setBox(original);
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.resolve() } });
+      copyBtn.click(); await wait(20);
+      setBox(box);
+      const unread = /is not read as points/.test(reviewPlacement.textContent) && !reviewPlacement.hidden;
+      switchDraft(${JSON.stringify(setup.blank)}); switchDraft(id); while (!reviewInput) await wait(20);
+      copyBtn.click(); await wait(20);
+      openPostedDialog(); postedMarkBtn.click(); closePostedDialog();
+      const cut = readPosted(id)[0].review;
+      const blank = readyList.querySelector('[data-draft="' + ${JSON.stringify(setup.blank)} + '"]');
+      return unread && matchReviewCut(box, cut) === original.length && reviewPlacement.hidden &&
+        /posted, 2 open/.test(row().textContent) && /empty/.test(blank.textContent) && /\\d+ empty/.test(readySum.textContent) &&
+        reviewList.querySelector('h3').textContent === 'Reply 1' &&
+        reviewList.querySelectorAll('.rtext')[1].textContent.includes('Could you report peak memory?') ||
+        { unread, cut, row: row().textContent, sum: readySum.textContent, points: reviewList.textContent };`);
+    await check('Move accepts the proposed, caret and whole-box cuts and a refused placement changes nothing', helpers + `
+      const move = () => reviewList.querySelector('[data-move="0"]').click();
+      move();
+      const choices = [...reviewPlacement.querySelectorAll('button')].map(b => b.dataset.cut).join(',');
+      const prefix = reviewPlacement.querySelector('[data-cut="proposal"]').textContent;
+      place('all');
+      const all = matchReviewCut(box, readPosted(id)[0].review) === box.length;
+      move(); reviewInput.setSelectionRange(original.length - 1, original.length - 1); place('caret');
+      const caret = matchReviewCut(box, readPosted(id)[0].review) === original.length;
+      move(); place('all'); move();
+      const before = localStorage.getItem(postedKey(id)), save = Storage.prototype.setItem;
+      try {
+        Storage.prototype.setItem = function(k,v) { if (k === postedKey(id)) throw Error('full'); return save.call(this,k,v); };
+        place('proposal');
+      } finally { Storage.prototype.setItem = save; }
+      const refused = !reviewPlacement.hidden && localStorage.getItem(postedKey(id)) === before &&
+        serializePosted(openPostsSeen.posts) === before && /Nothing changed/.test(toast.textContent);
+      place('proposal');
+      return choices === 'proposal,caret,all' && prefix.includes('Thank you') && all && caret && refused &&
+        matchReviewCut(box, readPosted(id)[0].review) === original.length || { choices, prefix, all, caret, refused };`);
+    await check('posted status opens its post in Compare, and reply Quote and skeleton insert no generated label', helpers + `
+      setSourceText('A follow-up.', 12); updateAll();
+      reviewList.querySelector('.posted .rgo').click();
+      const compare = !historyDialog.hidden && compareSource.value === 'posted-0' && comparePosted[0].text === '**Q1.** Five seeds.';
+      closeHistory(); ta.setSelectionRange(ta.value.length, ta.value.length);
+      reviewList.querySelector('.missing .rquote').click(); await wait(450);
+      const quoted = ta.value.includes('> Thank you. Could you report peak memory?') && !ta.value.includes('**C');
+      skeletonBtn.click(); await wait(450);
+      const ready = row().dataset.ready === '1' && ta.value.includes('> I retain my score.');
+      setSourceText('A follow-up.', 12); updateAll();
+      const button = skips()[0]; button.focus(); button.click();
+      const focused = document.activeElement.dataset.key === button.dataset.key && document.activeElement.getAttribute('aria-pressed') === 'true';
+      const save = Storage.prototype.setItem, before = localStorage.getItem(NOANSWER_PREFIX + id);
+      try {
+        Storage.prototype.setItem = function(k,v) { if (k === NOANSWER_PREFIX + id) throw Error('full'); return save.call(this,k,v); };
+        skips()[1].click();
+      } finally { Storage.prototype.setItem = save; }
+      const refused = localStorage.getItem(NOANSWER_PREFIX + id) === before && row().dataset.ready === '0' && /Nothing changed/.test(toast.textContent);
+      return compare && quoted && ready && focused && refused || { compare, quoted, ready, focused, refused };`);
+    await key(' ', 'Space', 32);
+    await check('Space unsets the focused skip, and skipping both reply points makes round 2 ready', helpers + `
+      const off = readSkipped(id).length === 0 && document.activeElement.getAttribute('aria-pressed') === 'false';
+      skips()[0].click(); skips()[1].click(); flushReview(); saveDraftNow();
+      return off && row().dataset.ready === '1' && /3\\/3, 2 no answer needed/.test(row().textContent) &&
+        /1 in post 1, 2 no answer needed, 0 open/.test(reviewStat.textContent) && skeletonBtn.disabled ||
+        { off, row: row().textContent, stat: reviewStat.textContent };`);
+    await check('a stale toggle preserves a peer choice, and the 300-key cap evicts the oldest unused key', helpers + `
+      const storageKey = NOANSWER_PREFIX + id, saved = localStorage.getItem(storageKey);
+      const [first, second] = skips().map(b => b.dataset.key);
+      try {
+        const initial = [first, ...Array.from({length:299}, (_, i) => 'old-' + i)];
+        localStorage.setItem(storageKey, JSON.stringify({keys:initial})); renderReview();
+        const staleButton = skips()[1];
+        localStorage.setItem(storageKey, saved);
+        staleButton.click(); /* the remote toggle arrived before its event */
+        const kept = readSkipped(id).includes(second);
+        localStorage.setItem(storageKey, JSON.stringify({keys:initial})); renderReview();
+        skips()[1].click();
+        const keys = readSkipped(id);
+        return kept && keys.length === 300 && keys.includes(first) && keys.includes(second) &&
+          !keys.includes('old-0') && keys.includes('old-1') || { kept, length: keys.length };
+      } finally { localStorage.setItem(storageKey, saved); renderReview(); renderReady(); }`);
+    await load();
+    await check('skip choices and the cut survive reload; a late mark prompts for placement', helpers + `
+      const restored = skips().length === 2 && skips().every(b => b.getAttribute('aria-pressed') === 'true') &&
+        row().dataset.ready === '1';
+      openPostedDialog(); postedMarkBtn.click(); closePostedDialog();
+      const unplaced = /Post 2/.test(reviewPlacement.textContent) && !readPosted(id)[1].review && !reviewPlacement.hidden;
+      place('all');
+      return restored && unplaced && readPosted(id)[1].review.n === reviewFingerprint(box).n || { restored, unplaced };`);
+
+    const { targetId: other } = await send('Target.createTarget', { url: 'about:blank' });
+    try {
+      const { sessionId: sid } = await send('Target.attachToTarget', { targetId: other, flatten: true });
+      await send('Page.enable', {}, sid);
+      const open = async url => {
+        await send('Page.navigate', { url }, sid);
+        const loaded = await inPage(`for (let i=0; i<100; i++) {
+          if (window.MJ_READY && draftReady && reviewInput) return true; await wait(100);
+        } return false;`, sid);
+        if (!loaded) throw Error('Peer did not finish loading');
+      };
+      await open(PAGE);
+      await inPage(`switchDraft(${id}); showView('review'); reviewList.querySelector('.rskip').click(); return true;`, sid);
+      await check('another window toggling a point redraws the review and posted row', helpers + `
+        for (let i=0; i<40 && !row().textContent.includes('1 open'); i++) await wait(25);
+        return /posted, 1 open/.test(row().textContent) && skips().filter(b => b.getAttribute('aria-pressed') === 'true').length === 1 ||
+          { row: row().textContent, points: reviewList.textContent };`);
+      const release = join(profile, 'rebuttal-bench-315.html');
+      writeFileSync(release, execFileSync('git', ['show', 'v3.15.0:rebuttal-bench.html'], {
+        cwd: fileURLToPath(new URL('..', import.meta.url)), maxBuffer: 10 * 1024 * 1024,
+      }));
+      await open(pathToFileURL(release).href);
+      await inPage(`switchDraft(${id}); writePosted(${id}, readPosted(${id})); return true;`, sid);
+      await check('a 3.15 post write leaves both copies and skips, with the oldest unplaced post prompted first', helpers + `
+        for (let i=0; i<40 && reviewPlacement.hidden; i++) await wait(25);
+        const posts = readPosted(id);
+        return posts.length === 2 && posts[0].text === '**Q1.** Five seeds.' && posts[1].text === 'A follow-up.' &&
+          posts.every(p => !p.review) && readSkipped(id).length === 1 && reviewPlacement.textContent.startsWith('Post 1 ') &&
+          draftReviewText(id) === box && ta.value === posts[1].text || { posts, prompt: reviewPlacement.textContent };`);
+      await inPage(`switchDraft(${JSON.stringify(setup.home)}); return true;`, sid);
+    } finally { await send('Target.closeTarget', { targetId: other }); }
+    await check('Replace keeps a placed cut and future fields, and Remove redraws coverage for the surviving post', helpers + `
+      place('proposal'); place('all');
+      const originalPosts = readPosted(id), cut = originalPosts[1].review;
+      originalPosts[1].future = {keep:['metadata']}; writePosted(id, originalPosts);
+      setSourceText('A corrected follow-up.', 0); updateAll();
+      openPostedDialog(); postedReplaceBtn.click();
+      const newest = readPosted(id)[1], preserved = newest.text === ta.value &&
+        JSON.stringify(newest.review) === JSON.stringify(cut) && newest.future.keep[0] === 'metadata';
+      window.confirm = () => true;
+      postedList.querySelector('[data-posted-remove="1"]').click(); closePostedDialog();
+      return preserved && readPosted(id).length === 1 && row().dataset.ready === '0' && /1 in post 1/.test(reviewStat.textContent) ||
+        { preserved, row: row().textContent, stat: reviewStat.textContent };`);
+    await check('deleting a draft removes its skips and tombstones prune skips left by older pages', helpers + `
+      const spare = ${JSON.stringify(setup.blank)};
+      window.confirm = () => true;
+      switchDraft(${JSON.stringify(setup.home)}); deleteDraft(id); deleteDraft(spare);
+      const deleted = localStorage.getItem(NOANSWER_PREFIX + id) === null;
+      localStorage.setItem(NOANSWER_PREFIX + spare, '{"keys":["old"]}'); pruneHistory();
+      showView(${JSON.stringify(setup.view)}); readyBox.open = ${setup.ready};
+      return deleted && localStorage.getItem(NOANSWER_PREFIX + spare) === null;`);
+  }
 
   // Last, as it applies to every later navigation: an asynchronous store like
   // a hosted artifact's window.storage (answers after 50 ms or 'stub:delay',
