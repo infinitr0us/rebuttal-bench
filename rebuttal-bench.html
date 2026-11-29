@@ -483,11 +483,19 @@ window.MathJax = {
   }
   /* The name gives way, the count (and its over-limit colour) never does. */
   .dtab .dname { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .dtab .dpost, .dtool .dpost { flex: none; margin-left: 5px; font-weight: 700; }
+  .dtab .dpost.ok, .dtool .dpost.ok { color: var(--ok); }
+  .dtab .dpost.changed, .dtool .dpost.changed { color: var(--title-warn); }
   .dtab .dcount { flex: none; margin-left: 7px; color: var(--dim); }
   .dtab .dcount.over { color: var(--err); }
   .dtab[aria-selected="true"] { border-color: var(--accent); color: var(--text); }
   .dtab:hover, .dtool:hover { background: var(--btn-hover); color: var(--text); }
   .dtab:focus-visible, .dtool:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .dtool.nudge { border-color: var(--accent); color: var(--text); box-shadow: 0 0 0 1px var(--accent); }
+  .dtool.nudge::before {
+    content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--accent); margin-right: 5px; flex: none;
+  }
   .dclose:hover { border-color: var(--err); color: var(--err); }
   .dadd { border-style: dashed; }
   /* A box of its own (it was display: contents) so find's highlights can sit over the editor. */
@@ -772,11 +780,14 @@ window.MathJax = {
   .section .bar span { display: block; height: 100%; background: var(--accent); }
   .section .gain { font-family: var(--mono); font-size: 11.5px; color: var(--dim); white-space: nowrap; }
   #promisesList h3 { margin: 8px 0 2px; font-size: inherit; }
+  #promisesList h4.promise-sub { margin: 5px 0 2px; font-size: 11px; font-weight: 600; color: var(--dim); }
+  .promise-earlier .name { color: var(--dim); }
   .ready-row { flex-wrap: wrap; row-gap: 2px; padding: 3px 0; }
   .ready-row[aria-current="true"] .name { font-weight: 600; }
   .ready-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--dim); white-space: nowrap; }
   .ready-item.err { color: var(--err); font-weight: 600; }
   .ready-item.warn { color: var(--title-warn); }
+  .ready-item.ok { color: var(--ok); font-weight: 600; }
   .ready-mark { display: inline-block; min-width: 14px; text-align: center; font-weight: 700; }
   .ready-mark.ok { color: var(--ok); }
   .ready-mark.no { color: var(--dim); }
@@ -864,6 +875,56 @@ window.MathJax = {
     color: var(--text);
     background: var(--snippet-bg);
   }
+  .posted-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0 18px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .posted-status { margin: 0; font-size: 12.5px; color: var(--text); }
+  .posted-list:empty { display: none; }
+  .posted-record {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+  .posted-record h4 { margin: 0; font-size: 13px; }
+  .posted-choices { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+  .posted-choices label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .posted-choices label[hidden] { display: none; }
+  .posted-choices input { accent-color: var(--accent); margin: 0; }
+  .posted-len { font-family: var(--mono); font-size: 11.5px; color: var(--dim); }
+  #postedPasteSlot {
+    height: 6.5em;
+    min-height: 4.5em;
+    resize: vertical;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+  #postedPasteSlot iframe { display: block; width: 100%; height: 100%; border: 0; }
+  .posted-preview {
+    margin: 0;
+    padding: 8px 10px;
+    max-height: 140px;
+    overflow: auto;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--text);
+    background: var(--snippet-bg);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+  .posted-preview.empty { color: var(--dim); font-style: italic; }
+  .posted-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .posted-reason { font-size: 12px; color: var(--dim); }
   .split-warn { margin: 0; padding: 6px 10px; font-size: 12px; color: var(--title-warn); border-bottom: 1px solid var(--line); }
   .group-row {
     display: flex;
@@ -1459,6 +1520,55 @@ window.MathJax = {
     <div class="modal-actions">
       <button type="button" id="groupApplyBtn" class="primary">Apply</button>
       <button type="button" data-close>Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="postedDialog" hidden>
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="postedTitle">
+    <div class="modal-head">
+      <h3 id="postedTitle">Posted</h3>
+      <button type="button" class="modal-x" data-close aria-label="Close">×</button>
+    </div>
+    <p class="modal-note">Record what you posted on OpenReview from this draft, so Promises, Compare and the tabs can tell it from later edits. Kept in this browser and in Export.</p>
+    <p class="modal-note warn" id="postedMemNote" hidden>Kept in this window only: this browser's storage is full.</p>
+    <div class="posted-body">
+      <p class="posted-status" id="postedStatus"></p>
+      <div id="postedList" class="posted-list"></div>
+      <div class="posted-record" id="postedRecord">
+        <h4>Record a post</h4>
+        <div class="posted-choices" id="postedChoices">
+          <label><input type="radio" name="postedChoice" value="draft"> The draft as it is now <span class="posted-len" id="postedDraftLen"></span></label>
+          <label id="postedCompactOpt" hidden><input type="radio" name="postedChoice" value="compact"> The compact copy <span class="posted-len" id="postedCompactLen"></span></label>
+          <label><input type="radio" name="postedChoice" value="paste"> Text I paste</label>
+        </div>
+        <div id="postedPasteWrap" hidden>
+          <div id="postedPasteSlot"></div>
+          <template id="postedPasteEditor">
+            <style>
+              html, body { height: 100%; margin: 0; }
+              textarea {
+                display: block; box-sizing: border-box; width: 100%; height: 100%; resize: none;
+                padding: 6px 8px; border: 0; background: var(--editor-bg); color: var(--text);
+                font: 12px/1.45 var(--mono);
+              }
+              textarea::placeholder { color: var(--placeholder); }
+              textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+            </style>
+            <textarea id="postedPasteInput" spellcheck="false" autocomplete="off" aria-label="Text you posted on OpenReview" placeholder="Paste the text you posted on OpenReview…"></textarea>
+          </template>
+        </div>
+        <div class="posted-len" id="postedChosenLen"></div>
+        <pre id="postedPreview" class="posted-preview" aria-label="Text to record"></pre>
+        <div class="posted-actions">
+          <button type="button" id="postedMarkBtn" class="primary">Mark as posted</button>
+          <button type="button" id="postedReplaceBtn" hidden>Replace post 1</button>
+          <span id="postedMarkReason" class="posted-reason"></span>
+        </div>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" data-close>Close</button>
     </div>
   </div>
 </div>
@@ -8148,6 +8258,7 @@ function applyPrefs() {
   applyView();
   themeReviewBox();
   themeAnonBox();
+  themePostedPasteBox();
 }
 
 /* The venue's rule beside the counter: the year of its rules, what its limit
@@ -8381,6 +8492,75 @@ function papersChanged() {
 
 function keyOfDraft(id) { return id === 'd1' ? DRAFT_KEY : DRAFT_KEY + '-' + id; }
 function pendingKey(key) { return key + '-pending'; }
+
+/* ---- recorded posts per draft (localStorage only, never the asynchronous store) ----
+   The key's presence with at least one post is the mark: nothing about posting
+   goes into the papers record, prefs, History's keys or the draft list. Uses its
+   own localStorage.setItem (never fallbackSet) so refused writes stay in memory
+   without a later retry writing an old value over another window's newer one,
+   and never gives up History versions to make room. */
+var POSTED_PREFIX = 'rebuttal-bench-posted-';
+var postedMem = Object.create(null);
+var lastCopied = null;      /* {draftId, from, text, kind: 'source' | 'compact'} */
+var lastCompactCopy = null; /* latest Copy compact in this window */
+var postedNudge = false;
+
+function postedKey(id) { return POSTED_PREFIX + id; }
+function postedInMemory(id) { return !!id && Object.prototype.hasOwnProperty.call(postedMem, id); }
+function readPosted(id) {
+  if (!id) return [];
+  if (postedInMemory(id)) return postedMem[id].slice();
+  return parsePosted(storedValue(postedKey(id)));
+}
+function writePosted(id, posts) {
+  var key = postedKey(id), list = parsePosted({ posts: posts });
+  if (!list.length) {
+    delete postedMem[id];
+    if (canLocalRead) { try { localStorage.removeItem(key); } catch (e) {} }
+    return true;
+  }
+  if (canLocalRead) {
+    try {
+      localStorage.setItem(key, serializePosted(list));
+      delete postedMem[id];
+      return true;
+    } catch (e) {}
+  }
+  postedMem[id] = list;
+  return false;
+}
+function dropPosted(id) {
+  delete postedMem[id];
+  if (canLocalRead) { try { localStorage.removeItem(postedKey(id)); } catch (e) {} }
+}
+function clearPostedNudge() {
+  if (!postedNudge) return;
+  postedNudge = false;
+  renderDraftTabs();
+}
+function refreshPostedViews(changedId) {
+  if (!draftReady) return;
+  renderDraftTabs();
+  renderPromises();
+  renderReady();
+  if (postedDialog && !postedDialog.hidden && (!changedId || postedFor === changedId)) renderPostedDialog();
+  if (historyDialog && !historyDialog.hidden && !compareView.hidden && (!changedId || historyFor === changedId)) {
+    refreshComparePosted();
+  }
+}
+window.addEventListener('storage', function (e) {
+  if (e.key === null) {
+    postedMem = Object.create(null);
+    refreshPostedViews(null);
+  } else if (e.key.indexOf(POSTED_PREFIX) === 0) {
+    var id = e.key.slice(POSTED_PREFIX.length);
+    delete postedMem[id];
+    refreshPostedViews(id);
+  }
+});
+window.addEventListener('pageshow', function (e) {
+  if (e.persisted) refreshPostedViews(null);
+});
 function deletingKey(key) { return key + ':deleting'; }
 
 /* Writes and deletions (value null) of one key reach the asynchronous store
@@ -8991,7 +9171,7 @@ function reviewerCards(text, spans) {
    focus then leaves the list rather than land on it. A Ready row (a draft,
    no index) stays the same row when its counts change. */
 function setListHtml(list, html) {
-  var el = document.activeElement, attrs = ['data-draft', 'data-promise', 'data-match'], want = null, label = '';
+  var el = document.activeElement, attrs = ['data-draft', 'data-promise', 'data-earlier', 'data-match'], want = null, label = '';
   if (el && el !== list && list.contains(el)) {
     want = attrs.map(function (a) { return el.getAttribute(a); });
     label = el.textContent;
@@ -9001,38 +9181,58 @@ function setListHtml(list, html) {
   var rows = list.querySelectorAll('button');
   for (var i = 0; i < rows.length; i++) {
     var row = rows[i];
-    var sameText = (want[1] === null && want[2] === null) || row.textContent === label;
+    var sameText = (want[1] === null && want[2] === null && want[3] === null) || row.textContent === label;
     if (sameText && attrs.every(function (a, k) { return row.getAttribute(a) === want[k]; })) { row.focus(); return; }
   }
 }
 
-/* Only changed bodies need another pass through Marked. An unknown body
+/* Only changed bodies or posts need another pass through Marked. An unknown body
    stays distinct from an empty one, including during background reads. */
 var promisesByDraft = Object.create(null), promisesHtml = '';
 function renderPromises() {
-  var next = Object.create(null), html = '', count = 0, checklist = [];
-  if (!draftReady) return checklist;
+  var next = Object.create(null), html = '', count = 0, groups = [];
+  if (!draftReady) return [];
   openPaperDrafts().forEach(function (d) {
     var text = shownDraftText(d.id); /* textarea offsets when opened */
+    var posts = readPosted(d.id), postsKey = posts.length ? serializePosted(posts) : '';
     var entry = promisesByDraft[d.id];
-    if (!entry || entry.text !== text) {
-      entry = { text: text, rows: promisesIn(text, lastAnalysis && analyzedText === text ? lastAnalysis.spans : null) };
+    if (!entry || entry.text !== text || entry.postsKey !== postsKey) {
+      var spans = text !== null && lastAnalysis && analyzedText === text ? lastAnalysis.spans : null;
+      var pp = postedPromises(text, posts, spans);
+      entry = { text: text, postsKey: postsKey, hasPosts: posts.length > 0, current: pp.current, earlier: pp.earlier };
     }
     next[d.id] = entry;
-    if (text !== null && !entry.rows.length) return;
+    var groupRows = [];
+    entry.current.forEach(function (p) { groupRows.push({ kind: p.kind, sentence: p.sentence, posted: p.posted }); });
+    entry.earlier.forEach(function (p) { groupRows.push({ kind: p.kind, sentence: p.sentence, posted: true }); });
+    groups.push({ name: d.name, hasPosts: entry.hasPosts, rows: groupRows });
+    if (text !== null && !entry.current.length && !entry.earlier.length) return;
     html += '<section aria-label="' + escAttr(d.name) + '"><h3>' + escHtml(d.name) + '</h3>';
     if (text === null) html += '<p class="compact-note">Not checked</p>';
-    entry.rows.forEach(function (p, i) {
-      var sentence = p.sentence.replace(/\s+/g, ' ');
+    entry.current.forEach(function (p, i) {
+      var sentence = promiseKey(p.sentence);
+      var tag = entry.hasPosts ? ' · ' + (p.posted ? 'posted' : 'new') : '';
       html += '<button type="button" class="section" data-draft="' + escAttr(d.id) + '" data-promise="' + i +
         '" title="' + escAttr(sentence) + '"><span class="name">' + escHtml(sentence) +
-        '</span><span class="gain">' + p.kind + '</span></button>';
-      if (p.kind === 'will') checklist.push('- [ ] ' + sentence + ' (' + d.name + ')');
+        '</span><span class="gain">' + p.kind + tag + '</span></button>';
     });
-    count += entry.rows.length;
+    if (entry.earlier.length) {
+      html += '<h4 class="promise-sub">Posted earlier, no longer in the draft</h4>';
+      entry.earlier.forEach(function (p, i) {
+        var sentence = promiseKey(p.sentence);
+        var postNum = p.post + 1;
+        html += '<button type="button" class="section promise-earlier" data-draft="' + escAttr(d.id) +
+          '" data-earlier="' + i + '" data-post="' + p.post +
+          '" title="' + escAttr('Compare post ' + postNum + ' with this draft: ' + sentence) + '">' +
+          '<span class="name">' + escHtml(sentence) + '</span>' +
+          '<span class="gain">' + p.kind + ' · post ' + postNum + '</span></button>';
+      });
+    }
+    count += entry.current.length + entry.earlier.length;
     html += '</section>';
   });
   promisesByDraft = next;
+  var checklist = promiseChecklist(groups);
   if (!html) html = '<div class="lint-empty">No promises found in these drafts.</div>';
   if (promisesHtml !== html) { setListHtml(promisesList, html); promisesHtml = html; }
   promisesSum.textContent = count + (count === 1 ? ' promise' : ' promises');
@@ -9045,6 +9245,7 @@ function renderPromises() {
    drafts share this so a draft still loading from the store waits for
    unlockDraft instead of selecting in stale or locked text. */
 var pendingSelection = null;
+var pendingComparePost = null;
 function applyDraftSelection(target) {
   if (ta.value !== target.text) {
     if (target.onStale) target.onStale();
@@ -9063,6 +9264,23 @@ function openDraftSelection(id, target) {
   if (ta.readOnly) pendingSelection = target; /* unlockDraft checks the text it actually read */
   else applyDraftSelection(target);
 }
+function openPostedCompare(postIndex) {
+  var posts = readPosted(draftMeta.active);
+  if (!posts[postIndex]) {
+    renderPromises();
+    showToast('That post is no longer recorded for this draft.');
+    return;
+  }
+  openHistory();
+  openCompare('posted-' + postIndex);
+}
+function openDraftComparePost(id, postIndex) {
+  if (!draftById(id)) return;
+  switchDraft(id);
+  if (draftMeta.active !== id) return;
+  if (ta.readOnly) pendingComparePost = postIndex;
+  else openPostedCompare(postIndex);
+}
 /* Per-draft readiness cache (by draft id and inputs) for the Ready to post
    panel. Rendered only while the panel is open so closed drafts cost nothing. */
 var readyByDraft = Object.create(null), readyHtml = '';
@@ -9070,10 +9288,11 @@ function renderReady() {
   if (!draftReady || !readyBox.open) return;
   var drafts = openPaperDrafts(), limit = openLimit(), analyzeOpts = pageAnalyzeOptions();
   var venue = analyzeOpts.venue, idKey = identityText, aKey = venue + '\0' + idKey;
-  var next = Object.create(null), html = '', readyCount = 0;
+  var next = Object.create(null), html = '', readyCount = 0, postedCount = 0, otherCount = 0;
   drafts.forEach(function (d) {
     var text = shownDraftText(d.id), active = d.id === draftMeta.active;
     if (text === null) {
+      otherCount++;
       html += '<button type="button" class="section ready-row" data-draft="' + escAttr(d.id) + '" data-ready="0"' +
         (active ? ' aria-current="true"' : '') + ' title="' + escAttr(d.name + ': not loaded') + '">' +
         '<span class="name">' + escHtml(d.name) + '</span>' +
@@ -9081,18 +9300,35 @@ function renderReady() {
         '<span class="ready-mark no" aria-label="Not ready">–</span></span></button>';
       return;
     }
+    var posts = readPosted(d.id), hasPosts = posts.length > 0;
+    var newestPostText = hasPosts ? posts[posts.length - 1].text : null;
+    var changed = hasPosts && postedChanged(text, posts);
     var review = draftReviewText(d.id);
     var entry = readyByDraft[d.id];
     if (!entry || entry.text !== text || entry.review !== review || entry.venue !== venue ||
-        entry.idKey !== idKey || entry.limit !== limit) {
+        entry.idKey !== idKey || entry.limit !== limit || entry.newestPostText !== newestPostText) {
       var shared = active && lastAnalysis && analyzedText === text && lastAnalysisKey === aKey ? lastAnalysis : null;
       entry = {
-        text: text, review: review, venue: venue, idKey: idKey, limit: limit,
+        text: text, review: review, venue: venue, idKey: idKey, limit: limit, newestPostText: newestPostText,
         r: draftReadiness(text, { limit: limit, review: review, analyze: analyzeOpts, analysis: shared })
       };
     }
     next[d.id] = entry;
     var r = entry.r, parts = [];
+    if (hasPosts && !changed) {
+      postedCount++;
+      var lastPost = posts[posts.length - 1];
+      parts.push('<span class="ready-item">' +
+        (r.limit > 0 ? fmt(r.chars) + ' / ' + fmt(r.limit) : fmt(r.chars)) + '</span>');
+      parts.push('<span class="ready-item ok" aria-label="Posted" title="' +
+        escAttr('Posted ' + versionTime(lastPost.at) + ' (post ' + posts.length + ')') + '">posted</span>');
+      html += '<button type="button" class="section ready-row" data-draft="' + escAttr(d.id) + '" data-posted="1"' +
+        (active ? ' aria-current="true"' : '') + ' title="' + escAttr('Open ' + d.name) + '">' +
+        '<span class="name">' + escHtml(d.name) + '</span>' +
+        '<span class="ready-meta">' + parts.join('') + '</span></button>';
+      return;
+    }
+    otherCount++;
     if (r.ready) readyCount++;
     parts.push('<span class="ready-item' + (r.over ? ' err' : '') + '">' +
       (r.limit > 0 ? fmt(r.chars) + ' / ' + fmt(r.limit) : fmt(r.chars)) + '</span>');
@@ -9103,6 +9339,7 @@ function renderReady() {
     if (r.coverage && !r.coverage.total) parts.push('<span class="ready-item" title="The review view finds no points in this draft’s review">no points</span>');
     else if (r.coverage) parts.push('<span class="ready-item' + (r.coverage.covered < r.coverage.total ? ' warn' : '') + '">' + r.coverage.covered + '/' + r.coverage.total + '</span>');
     if (r.promises.will) parts.push('<span class="ready-item">' + fmt(r.promises.will) + ' to do</span>');
+    if (changed) parts.push('<span class="ready-item warn">changed since posted</span>');
     parts.push(r.ready
       ? '<span class="ready-mark ok" aria-label="Ready" title="Ready to post">✓</span>'
       : '<span class="ready-mark no" aria-label="Not ready" title="Not ready yet">–</span>');
@@ -9113,8 +9350,10 @@ function renderReady() {
   });
   readyByDraft = next;
   if (readyHtml !== html) { setListHtml(readyList, html); readyHtml = html; }
-  readySum.textContent = readyCount + ' of ' + drafts.length + ' ready';
-  readySum.classList.toggle('zero', !drafts.length || readyCount < drafts.length);
+  readySum.textContent = otherCount > 0
+    ? readyCount + ' of ' + otherCount + ' ready' + (postedCount ? ', ' + postedCount + ' posted' : '')
+    : postedCount > 0 ? postedCount + ' posted' : '0 of 0 ready';
+  readySum.classList.toggle('zero', postedCount > 0 ? (otherCount > 0 && readyCount < otherCount) : (!otherCount || readyCount < otherCount));
 }
 
 function refreshReviewerCards() {
@@ -9492,11 +9731,22 @@ function renderDraftTabs() {
   var focusId = focusedTab ? focusedTab.getAttribute('data-id') : null;
   var focusAct = focusedTool ? focusedTool.getAttribute('data-act') : null, html = '';
   shown.forEach(function (d) {
-    var active = d.id === draftMeta.active, n = draftText(d.id).trim().length;
+    var active = d.id === draftMeta.active, text = draftText(d.id), n = text.trim().length;
+    var posts = readPosted(d.id), postMark = '', postTip = '';
+    if (posts.length) {
+      var last = posts[posts.length - 1], changed = postedChanged(text, posts);
+      var memNote = postedInMemory(d.id) ? ' (kept in this window only: this browser\'s storage is full)' : '';
+      postTip = (changed ? 'Changed since post ' + posts.length + ' was posted ' + versionTime(last.at)
+        : 'Posted ' + versionTime(last.at) + ' (post ' + posts.length + ')') + memNote;
+      postMark = '<span class="dpost ' + (changed ? 'changed' : 'ok') + '" aria-label="' +
+        (changed ? 'Changed since posted' : 'Posted') + '" title="' + escAttr(postTip) + '">' +
+        (changed ? '✓*' : '✓') + '</span>';
+    }
+    var baseTip = active ? d.name + ' (F2 or double-click to rename)' : 'Open ' + d.name + ' (F2 to rename)';
     html += '<button type="button" role="tab" class="dtab" id="dtab-' + d.id + '" data-id="' + d.id + '" aria-controls="draftPanel"' +
       ' aria-selected="' + active + '" tabindex="' + (active ? 0 : -1) + '" title="' +
-      escAttr(active ? d.name + ' (F2 or double-click to rename)' : 'Open ' + d.name + ' (F2 to rename)') + '"><span class="dname">' +
-      escHtml(d.name) + '</span><span class="dcount' + (limit > 0 && n > limit ? ' over' : '') + '">' + fmt(n) + '</span></button>';
+      escAttr(postTip ? baseTip + ' · ' + postTip : baseTip) + '"><span class="dname">' +
+      escHtml(d.name) + '</span>' + postMark + '<span class="dcount' + (limit > 0 && n > limit ? ' over' : '') + '">' + fmt(n) + '</span></button>';
   });
   draftTabs.innerHTML = html;
   var moveHtml = '';
@@ -9508,9 +9758,22 @@ function renderDraftTabs() {
   }
   var noneDrafts = view.none.map(draftById).filter(Boolean);
   var canGroup = !papers.newer && prefixGroups(noneDrafts).length > 0;
+  var activePosts = readPosted(draftMeta.active), activeChanged = postedChanged(ta.value, activePosts);
+  var postedLabel = activePosts.length
+    ? 'Posted<span class="dpost ' + (activeChanged ? 'changed' : 'ok') + '" aria-hidden="true">' + (activeChanged ? '✓*' : '✓') + '</span>'
+    : 'Mark posted';
+  var postedTitle = postedNudge
+    ? 'You copied this text: after posting it on OpenReview, click to record it'
+    : activePosts.length
+      ? (activeChanged ? 'Changed since post ' + activePosts.length + ' was posted ' + versionTime(activePosts[activePosts.length - 1].at)
+        : 'Posted ' + versionTime(activePosts[activePosts.length - 1].at) + ' (post ' + activePosts.length + ')') +
+        (postedInMemory(draftMeta.active) ? ' (kept in this window only: this browser\'s storage is full)' : '') +
+        ' · Record or compare posted copies'
+      : 'Record what you posted on OpenReview from this draft';
   draftTools.innerHTML = '<button type="button" class="dtool" data-act="rename" title="Rename the open draft (F2)">Rename</button>' +
     (draftMeta.list.length > 1 ? '<button type="button" class="dtool dclose" data-act="delete" title="Delete the open draft">Delete</button>' : '') +
     moveHtml +
+    '<button type="button" class="dtool' + (postedNudge ? ' nudge' : '') + '" data-act="posted" title="' + escAttr(postedTitle) + '">' + postedLabel + '</button>' +
     '<button type="button" class="dtool" data-act="history" title="Earlier versions of the open draft, and backups of your drafts as files">History</button>' +
     '<button type="button" class="dtool dadd" data-act="add" title="A new draft: one per reviewer, a general response, a follow-up">+ Draft</button>' +
     (!hasPapers && !papers.newer ? '<button type="button" class="dtool" data-act="new-paper" title="Create a new paper with its first draft">New paper</button>' : '') +
@@ -9522,6 +9785,7 @@ function renderDraftTabs() {
     : focusAct ? draftTools.querySelector('.dtool[data-act="' + focusAct + '"]') : null;
   if (again) again.focus();
   if (historyDialog && !historyDialog.hidden) renderHistory(); /* a rename, here or elsewhere */
+  if (postedDialog && !postedDialog.hidden && postedFor === draftMeta.active) updatePostedTitle();
 }
 
 /* Put draft `id` in a fresh editor, with an undo history of its own: Ctrl+Z
@@ -9531,11 +9795,14 @@ function renderDraftTabs() {
    editor locked meanwhile. */
 function openDraft(id) {
   pendingSelection = null;
+  pendingComparePost = null;
+  postedNudge = false;
   /* Dialogs work on the draft being left: History's versions, Split's parts,
-     the table about to be inserted. */
+     Posted copies, the table about to be inserted. */
   if (historyDialog && !historyDialog.hidden) closeHistory();
   restoreSeq++; /* a restore still checking the store belongs to the draft left */
   if (splitDialog && !splitDialog.hidden) closeSplit();
+  if (postedDialog && !postedDialog.hidden) closePostedDialog(true);
   if (tableDialog && tableDialog.open) tableDialog.close();
   if (tableOffer) { pastedContent = null; tableOffer.hidden = true; } /* an offer to convert a paste into the draft left */
   flushReview(); /* the review in the box belongs to the draft left */
@@ -9581,6 +9848,10 @@ function unlockDraft(id, res) {
     var sel = pendingSelection;
     pendingSelection = null;
     applyDraftSelection(sel);
+  } else if (pendingComparePost !== null) {
+    var postIndex = pendingComparePost;
+    pendingComparePost = null;
+    openPostedCompare(postIndex);
   }
 }
 
@@ -9691,6 +9962,9 @@ function deleteDraft(id) {
   deleteDraftStorage(keyOfDraft(id));
   dropHistory(id);
   fallbackDel(reviewKey(id)); /* after openDraft, which saves the review of the draft left */
+  dropPosted(id);
+  if (lastCopied && lastCopied.draftId === id) lastCopied = null;
+  if (lastCompactCopy && lastCompactCopy.draftId === id) lastCompactCopy = null;
   retryLocalWrites(); /* space just freed */
   saveDraftMeta();
   renderDraftTabs();
@@ -9766,6 +10040,7 @@ draftTools.addEventListener('click', function (e) {
   if (act === 'add') addDraft();
   else if (act === 'rename') renameDraft(draftMeta.active);
   else if (act === 'delete') deleteDraft(draftMeta.active);
+  else if (act === 'posted') openPostedDialog();
   else if (act === 'history') openHistory();
   else if (act === 'new-paper') createPaper();
   else if (act === 'group') openGroupDialog();
@@ -10185,6 +10460,14 @@ function pruneHistory() {
     var id = k.slice(REVIEW_PREFIX.length);
     if (id !== reviewFor && gone(id)) fallbackDel(k);
   });
+  /* Recorded posts go the same way, keeping the open draft's. */
+  prefixedKeys(POSTED_PREFIX).forEach(function (k) {
+    var id = k.slice(POSTED_PREFIX.length);
+    if (id !== draftMeta.active && gone(id)) dropPosted(id);
+  });
+  Object.keys(postedMem).forEach(function (id) {
+    if (id !== draftMeta.active && gone(id)) delete postedMem[id];
+  });
 }
 function prefixedKeys(prefix) {
   var keys = [];
@@ -10323,7 +10606,8 @@ function closeHistory() {
   (btn || ta).focus();
 }
 
-function openCompare() {
+var comparePosted = [];
+function openCompare(preselect) {
   if (historyDialog.hidden || historyFor !== draftMeta.active) return;
   historyVersions.hidden = true;
   compareView.hidden = false;
@@ -10335,6 +10619,13 @@ function openCompare() {
     return g;
   }
   compareSource.textContent = '';
+  comparePosted = readPosted(historyFor);
+  if (comparePosted.length) {
+    var postedGroup = group('Posted');
+    for (var pi = comparePosted.length - 1; pi >= 0; pi--) {
+      postedGroup.appendChild(new Option('Post ' + (pi + 1) + ' (' + versionTime(comparePosted[pi].at) + ')', 'posted-' + pi));
+    }
+  }
   if (historyShown.length) {
     var versions = group('Earlier versions');
     historyShown.forEach(function (v, i) {
@@ -10369,18 +10660,57 @@ function openCompare() {
       });
     }
   }
+  if (typeof preselect === 'string' && preselect) {
+    var hasOpt = Array.prototype.some.call(compareSource.options, function (o) { return o.value === preselect; });
+    if (hasOpt) compareSource.value = preselect;
+  }
   drawCompare();
   compareSource.focus();
 }
 
+function refreshComparePosted() {
+  if (historyDialog.hidden || compareView.hidden || historyFor !== draftMeta.active) return;
+  var sel = compareSource.value, wasPosted = sel.indexOf('posted-') === 0;
+  var selPost = wasPosted ? comparePosted[Number(sel.slice(7))] : null;
+  var latest = readPosted(historyFor);
+  var existing = compareSource.querySelector('optgroup[label="Posted"]');
+  if (existing) existing.parentNode.removeChild(existing);
+  comparePosted = latest;
+  if (comparePosted.length) {
+    var postedGroup = document.createElement('optgroup');
+    postedGroup.label = 'Posted';
+    for (var pi = comparePosted.length - 1; pi >= 0; pi--) {
+      postedGroup.appendChild(new Option('Post ' + (pi + 1) + ' (' + versionTime(comparePosted[pi].at) + ')', 'posted-' + pi));
+    }
+    compareSource.insertBefore(postedGroup, compareSource.firstChild);
+  }
+  if (wasPosted) {
+    var found = -1;
+    if (selPost) {
+      for (var j = comparePosted.length - 1; j >= 0; j--) {
+        if (comparePosted[j].at === selPost.at && comparePosted[j].text === selPost.text) { found = j; break; }
+      }
+    }
+    if (found >= 0) compareSource.value = 'posted-' + found;
+    else if (comparePosted.length) compareSource.value = 'posted-' + (comparePosted.length - 1);
+    drawCompare();
+  } else {
+    compareSource.value = sel;
+  }
+}
+
 function drawCompare() {
   if (historyDialog.hidden || compareView.hidden || historyFor !== draftMeta.active) return;
-  var source = compareSource.value, pasting = source === 'paste', historical = source.indexOf('version-') === 0;
+  var source = compareSource.value, pasting = source === 'paste', historical = source.indexOf('version-') === 0, isPosted = source.indexOf('posted-') === 0;
   document.getElementById('comparePasteLabel').hidden = !pasting;
   var base = knownDraftText(historyFor);
   if (base !== null && !ta.readOnly) base = ta.value; /* compare what the author sees in the editor */
   var other = pasting ? comparePaste.value : null, direction;
-  if (historical) {
+  if (isPosted) {
+    var pIdx = Number(source.slice(7));
+    other = comparePosted[pIdx] ? comparePosted[pIdx].text : null;
+    direction = 'Post ' + (pIdx + 1) + ' → current draft';
+  } else if (historical) {
     other = historyShown[Number(source.slice(8))].text;
     direction = 'Earlier version → current draft';
   } else if (pasting) {
@@ -10396,7 +10726,7 @@ function drawCompare() {
     return;
   }
   var details = {}, counts = { del: 0, ins: 0 }, fragment = document.createDocumentFragment();
-  var runs = historical ? diffWords(other, base, details) : diffWords(base, other, details);
+  var runs = (historical || isPosted) ? diffWords(other, base, details) : diffWords(base, other, details);
   runs.forEach(function (run) {
     if (run.op === 'same') fragment.appendChild(document.createTextNode(run.text));
     else {
@@ -10417,11 +10747,12 @@ function drawCompare() {
 function leaveCompare() {
   compareView.hidden = true;
   historyVersions.hidden = false;
+  comparePosted = [];
   comparePaste.value = '';
   compareSource.textContent = compareDiff.textContent = compareSummary.textContent = '';
 }
 
-document.getElementById('compareBtn').addEventListener('click', openCompare);
+document.getElementById('compareBtn').addEventListener('click', function () { openCompare(); });
 compareSource.addEventListener('change', drawCompare);
 comparePaste.addEventListener('input', drawCompare);
 document.getElementById('compareBack').addEventListener('click', function () {
@@ -10530,6 +10861,8 @@ function exportAllDrafts() {
       var ve = outPapers.maps.venue && outPapers.maps.venue[pid];
       if (ve && typeof ve.v === 'string' && (ve.v === '' || venueById(ve.v))) item.venue = ve.v;
     }
+    var posts = readPosted(d.id);
+    if (posts.length) item.posted = posts;
     drafts.push(item);
   });
   if (!drafts.length) { showToast('No draft has loaded yet: try again in a moment'); return; }
@@ -10665,6 +10998,7 @@ function importDrafts(content, fileName, opts) {
   var incoming = got.drafts.map(function (d) {
     var out = { name: d.name, text: d.text };
     if (typeof d.venue === 'string') out.venue = d.venue;
+    if (d.posted && d.posted.length) out.posted = d.posted;
     /* New paper from a file puts every draft in that one paper, as its button
        says; a plain Import follows the papers the file names. */
     if (d.paper && !newPaperMode) {
@@ -10694,12 +11028,13 @@ function importDrafts(content, fileName, opts) {
     showToast((plan.same === 1 ? 'That draft is already here' : 'All ' + plan.same + ' drafts are already here') + samePlace + '.');
     return;
   }
-  var added = [], left = [], made = [], memberships = [];
+  var added = [], left = [], made = [], memberships = [], postedUnfit = [];
   plan.add.forEach(function (d) {
     var m = newDraft(d.name, d.text, true);
     if (m) {
       added.push('“' + d.name + '”');
       made.push({ stored: m.stored, name: '“' + d.name + '”' });
+      if (d.posted && d.posted.length && !writePosted(m.id, d.posted)) postedUnfit.push('“' + d.name + '”');
       if (d._targetPid || d._newPaper) memberships.push({ id: m.id, pid: d._targetPid || '', name: d._newPaper || '', venue: d.venue });
     } else left.push('“' + d.name + '”');
   });
@@ -10752,6 +11087,9 @@ function importDrafts(content, fileName, opts) {
   var msg = (added.length ? 'Imported ' + added.length + ' draft' + (added.length === 1 ? '' : 's') + ' as new tabs: ' + names(added) + '.'
     : 'Nothing was imported.') + (plan.same ? ' Already here: ' + plan.same + samePlace + '.' : '') +
     (left.length ? ' No room in this browser for ' + names(left) + ': delete drafts you no longer need, then import the file again.' : '');
+  if (added.length && postedUnfit.length) {
+    msg += ' Could not save recorded posts in this browser for ' + names(postedUnfit) + ' (kept in this window only).';
+  }
   if (added.length && memberships.length && (!grouped || !papersStored)) {
     msg += ' Could not save their paper grouping in this browser: after a reload, they may appear under No paper.';
   }
@@ -10790,6 +11128,260 @@ document.addEventListener('keydown', function (e) {
 /* Another window renamed the draft or kept a version of it. */
 window.addEventListener('storage', function (e) {
   if (!historyDialog.hidden && (e.key === HISTORY_PREFIX + historyFor || e.key === DRAFTS_KEY)) renderHistory();
+});
+
+/* ---- posted copies dialog ---- */
+var postedDialog = document.getElementById('postedDialog');
+var postedTitle = document.getElementById('postedTitle');
+var postedMemNote = document.getElementById('postedMemNote');
+var postedStatus = document.getElementById('postedStatus');
+var postedList = document.getElementById('postedList');
+var postedChoices = document.getElementById('postedChoices');
+var postedDraftLen = document.getElementById('postedDraftLen');
+var postedCompactOpt = document.getElementById('postedCompactOpt');
+var postedCompactLen = document.getElementById('postedCompactLen');
+var postedPasteWrap = document.getElementById('postedPasteWrap');
+var postedPasteSlot = document.getElementById('postedPasteSlot');
+var postedChosenLen = document.getElementById('postedChosenLen');
+var postedPreview = document.getElementById('postedPreview');
+var postedMarkBtn = document.getElementById('postedMarkBtn');
+var postedReplaceBtn = document.getElementById('postedReplaceBtn');
+var postedMarkReason = document.getElementById('postedMarkReason');
+var postedFor = null, postedShown = [], postedPasteInput = null;
+
+function themePostedPasteBox() {
+  if (!postedPasteInput) return;
+  var root = postedPasteInput.ownerDocument.documentElement, style = getComputedStyle(postedPasteSlot);
+  ['--editor-bg', '--text', '--placeholder', '--mono', '--accent'].forEach(function (key) {
+    root.style.setProperty(key, style.getPropertyValue(key));
+  });
+  root.style.colorScheme = prefs.theme === 'dark' ? 'dark' : 'light';
+}
+/* Same-origin srcdoc iframe (like the review box and word list), so pasting
+   here keeps its own undo stack and never enters the editor's Ctrl+Z history. */
+function loadPostedPasteBox() {
+  postedPasteInput = null;
+  var frame = document.createElement('iframe');
+  frame.title = 'Text you posted on OpenReview';
+  frame.srcdoc = '<!doctype html><html lang="en"><meta charset="utf-8">' + document.getElementById('postedPasteEditor').innerHTML;
+  frame.addEventListener('load', function () {
+    if (postedPasteSlot.firstChild !== frame) return;
+    postedPasteInput = frame.contentDocument.getElementById('postedPasteInput');
+    themePostedPasteBox();
+    postedPasteInput.addEventListener('input', updatePostedPreview);
+    updatePostedPreview();
+  });
+  if (postedPasteSlot.firstChild) postedPasteSlot.replaceChild(frame, postedPasteSlot.firstChild);
+  else postedPasteSlot.appendChild(frame);
+}
+function compactCopyAvailable(id) {
+  return !!(lastCompactCopy && lastCompactCopy.draftId === id && lastCompactCopy.from === ta.value);
+}
+function recordPostedRefusal(id) {
+  if (!draftReady) return 'Wait until the drafts have loaded, then try again.';
+  if (draftMeta.active !== id) return 'The open draft changed: open Posted again.';
+  if (ta.readOnly) return 'This draft is still loading, so nothing was recorded.';
+  if (!bodyKnown[id] || (bodyState[id] || 'ready') !== 'ready' || knownDraftText(id) === null) {
+    return 'This draft has not loaded completely, so nothing was recorded. Open it again, or reload the page.';
+  }
+  if (ta.value === EXAMPLE) return 'This is still the built-in example, not your draft.';
+  return null;
+}
+function selectedPostedChoice() {
+  var checked = postedChoices.querySelector('input[name="postedChoice"]:checked');
+  return checked ? checked.value : 'draft';
+}
+function setPostedChoice(val) {
+  var radio = postedChoices.querySelector('input[name="postedChoice"][value="' + val + '"]');
+  if (radio) radio.checked = true;
+}
+function chosenPostedText() {
+  var choice = selectedPostedChoice();
+  if (choice === 'compact') return compactCopyAvailable(postedFor) ? lastCompactCopy.text.trim() : '';
+  if (choice === 'paste') return postedPasteInput ? postedPasteInput.value.trim() : '';
+  return ta.value.trim();
+}
+function updatePostedTitle() {
+  var d = draftById(postedFor);
+  postedTitle.textContent = 'Posted copies of “' + (d ? d.name : 'this draft') + '”';
+}
+function updatePostedPreview() {
+  if (postedDialog.hidden || postedFor !== draftMeta.active) return;
+  var choice = selectedPostedChoice();
+  postedPasteWrap.hidden = choice !== 'paste';
+  var chosen = chosenPostedText();
+  postedChosenLen.textContent = fmt(chosen.length) + (chosen.length === 1 ? ' character as posted' : ' characters as posted');
+  postedPreview.textContent = chosen || '(nothing to record)';
+  postedPreview.classList.toggle('empty', !chosen);
+  var posts = postedShown, newest = posts.length ? posts[posts.length - 1] : null;
+  var refusal = recordPostedRefusal(postedFor);
+  var sameAsNewest = !!newest && newest.text.trim() === chosen;
+  var reason = '';
+  if (refusal) reason = refusal;
+  else if (!chosen) reason = 'Nothing to record: the text is blank.';
+  else if (sameAsNewest) reason = 'Already recorded as post ' + posts.length + '.';
+  else if (posts.length >= POSTS_MAX) reason = 'Limit of ' + POSTS_MAX + ' posts reached: remove an older post first.';
+  postedMarkBtn.disabled = !!reason;
+  postedMarkReason.textContent = reason;
+  postedReplaceBtn.hidden = !posts.length;
+  if (posts.length) {
+    postedReplaceBtn.textContent = 'Replace post ' + posts.length;
+    postedReplaceBtn.disabled = !!refusal || !chosen || sameAsNewest;
+  }
+}
+function renderPostedDialog() {
+  if (postedDialog.hidden || postedFor !== draftMeta.active) return;
+  updatePostedTitle();
+  var posts = readPosted(postedFor);
+  postedShown = posts;
+  postedMemNote.hidden = !postedInMemory(postedFor);
+  var changed = postedChanged(ta.value, posts);
+  postedStatus.textContent = !posts.length ? 'Nothing recorded yet.'
+    : changed ? 'The draft has changed since post ' + posts.length + '.'
+    : 'The draft is unchanged since post ' + posts.length + '.';
+  var html = '';
+  for (var i = posts.length - 1; i >= 0; i--) {
+    var p = posts[i], num = i + 1, len = p.text.trim().length;
+    html += '<div class="split-part"><div class="split-part-head">' +
+      '<span>Post ' + num + ' · ' + escHtml(versionTime(p.at)) + ' · ' + fmt(len) + (len === 1 ? ' character' : ' characters') + '</span>' +
+      '<button type="button" data-posted-compare="' + i + '">Compare</button>' +
+      '<button type="button" data-posted-remove="' + i + '">Remove</button></div>' +
+      '<pre>' + escHtml(p.text) + '</pre></div>';
+  }
+  postedList.innerHTML = html;
+  var dLen = ta.value.trim().length;
+  postedDraftLen.textContent = '(' + fmt(dLen) + (dLen === 1 ? ' character' : ' characters') + ')';
+  var hasCompact = compactCopyAvailable(postedFor);
+  postedCompactOpt.hidden = !hasCompact;
+  if (hasCompact) {
+    var cLen = lastCompactCopy.text.trim().length;
+    postedCompactLen.textContent = '(' + fmt(cLen) + (cLen === 1 ? ' character' : ' characters') + ')';
+  } else if (selectedPostedChoice() === 'compact') {
+    setPostedChoice('draft');
+  }
+  updatePostedPreview();
+}
+function openPostedDialog() {
+  if (!draftReady) return;
+  var id = draftMeta.active, existing = readPosted(id);
+  if (!existing.length) {
+    var refusal = recordPostedRefusal(id);
+    if (refusal) { showToast(refusal); return; }
+  }
+  if (postedNudge) { postedNudge = false; renderDraftTabs(); }
+  postedFor = id;
+  postedDialog.hidden = false;
+  setModal(postedDialog, true);
+  if (compactCopyAvailable(id) && lastCopied && lastCopied.draftId === id && lastCopied.from === ta.value && lastCopied.kind === 'compact') {
+    setPostedChoice('compact');
+  } else {
+    setPostedChoice('draft');
+  }
+  loadPostedPasteBox();
+  renderPostedDialog();
+  postedDialog.querySelector('.modal-x').focus();
+}
+function closePostedDialog(keepFocus) {
+  if (postedDialog.hidden) return;
+  postedDialog.hidden = true;
+  postedFor = null;
+  postedShown = [];
+  postedPasteInput = null;
+  postedPasteSlot.textContent = '';
+  setModal(postedDialog, false);
+  if (!keepFocus) {
+    var btn = draftTools.querySelector('.dtool[data-act="posted"]');
+    (btn || ta).focus();
+  }
+}
+postedChoices.addEventListener('change', function () {
+  updatePostedPreview();
+  if (selectedPostedChoice() === 'paste' && postedPasteInput) postedPasteInput.focus();
+});
+postedMarkBtn.addEventListener('click', function () {
+  if (postedDialog.hidden || postedFor !== draftMeta.active) return;
+  var refusal = recordPostedRefusal(postedFor);
+  if (refusal) { showToast(refusal); renderPostedDialog(); return; }
+  var chosen = chosenPostedText();
+  if (!chosen) { updatePostedPreview(); return; }
+  var current = readPosted(postedFor);
+  if (current.length >= POSTS_MAX) {
+    showToast('Limit of ' + POSTS_MAX + ' posts reached: remove an older post first.');
+    renderPostedDialog();
+    return;
+  }
+  if (current.length && current[current.length - 1].text.trim() === chosen) {
+    showToast('Already recorded as post ' + current.length + '.');
+    renderPostedDialog();
+    return;
+  }
+  var at = current.length ? Math.max(Date.now(), current[current.length - 1].at + 1) : Date.now();
+  var next = current.concat([{ at: at, text: chosen }]);
+  var ok = writePosted(postedFor, next);
+  postedNudge = false;
+  refreshPostedViews(postedFor);
+  showToast('Recorded post ' + next.length + (ok ? '.' : ' (kept in this window only: this browser\'s storage is full).'));
+});
+postedReplaceBtn.addEventListener('click', function () {
+  if (postedDialog.hidden || postedFor !== draftMeta.active) return;
+  var refusal = recordPostedRefusal(postedFor);
+  if (refusal) { showToast(refusal); renderPostedDialog(); return; }
+  var chosen = chosenPostedText();
+  if (!chosen) { updatePostedPreview(); return; }
+  var target = postedShown.length ? postedShown[postedShown.length - 1] : null;
+  var current = readPosted(postedFor);
+  if (!target || !current.length || current[current.length - 1].at !== target.at || current[current.length - 1].text !== target.text) {
+    showToast('Another window changed the recorded posts: check the list and try again.');
+    renderPostedDialog();
+    return;
+  }
+  if (target.text.trim() === chosen) { updatePostedPreview(); return; }
+  if (target.text.trim() !== ta.value.trim()) keepVersion('posted copy', target.text);
+  var at = current.length > 1 ? Math.max(Date.now(), current[current.length - 2].at + 1) : Date.now();
+  current[current.length - 1] = { at: at, text: chosen };
+  var ok = writePosted(postedFor, current);
+  postedNudge = false;
+  refreshPostedViews(postedFor);
+  showToast('Replaced post ' + current.length + (ok ? '.' : ' (kept in this window only: this browser\'s storage is full).'));
+});
+postedDialog.addEventListener('click', function (e) {
+  if (e.target === postedDialog || e.target.closest('[data-close]')) { closePostedDialog(); return; }
+  if (postedFor !== draftMeta.active) { closePostedDialog(); return; }
+  var cmpBtn = e.target.closest('[data-posted-compare]');
+  if (cmpBtn) {
+    var cIdx = Number(cmpBtn.getAttribute('data-posted-compare')), cTarget = postedShown[cIdx];
+    if (!cTarget) return;
+    var cur = readPosted(postedFor), found = -1;
+    for (var j = cur.length - 1; j >= 0; j--) {
+      if (cur[j].at === cTarget.at && cur[j].text === cTarget.text) { found = j; break; }
+    }
+    if (found < 0) { showToast('That post is no longer there: the list was refreshed.'); renderPostedDialog(); return; }
+    closePostedDialog(true);
+    openHistory();
+    openCompare('posted-' + found);
+    return;
+  }
+  var remBtn = e.target.closest('[data-posted-remove]');
+  if (remBtn) {
+    var rIdx = Number(remBtn.getAttribute('data-posted-remove')), rTarget = postedShown[rIdx];
+    if (!rTarget) return;
+    var num = rIdx + 1;
+    if (!window.confirm('Remove post ' + num + ' (' + versionTime(rTarget.at) + ')?')) return;
+    if (postedDialog.hidden || postedFor !== draftMeta.active) return;
+    var list = readPosted(postedFor), match = -1;
+    for (var k = list.length - 1; k >= 0; k--) {
+      if (list[k].at === rTarget.at && list[k].text === rTarget.text) { match = k; break; }
+    }
+    if (match < 0) { showToast('That post is no longer there: the list was refreshed.'); renderPostedDialog(); return; }
+    if (ta.readOnly || rTarget.text.trim() !== ta.value.trim()) keepVersion('posted copy', rTarget.text);
+    list.splice(match, 1);
+    var ok = writePosted(postedFor, list);
+    refreshPostedViews(postedFor);
+    showToast('Removed post ' + num + (ok ? '.' : ' (kept in this window only: this browser\'s storage is full).'));
+  }
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape' && !postedDialog.hidden) closePostedDialog();
 });
 document.getElementById('exportAllBtn').addEventListener('click', exportAllDrafts);
 document.getElementById('exportOneBtn').addEventListener('click', exportOpenDraft);
@@ -10951,17 +11543,25 @@ promisesBox.addEventListener('toggle', function () {
 });
 promisesList.addEventListener('click', function (e) {
   var button = e.target.closest('[data-promise]');
-  if (!button) return;
-  var id = button.getAttribute('data-draft'), entry = promisesByDraft[id];
-  var row = entry && entry.rows[Number(button.getAttribute('data-promise'))];
-  if (!row) return;
-  openDraftSelection(id, {
-    text: entry.text,
-    start: row.start,
-    end: row.end,
-    onStale: renderPromises,
-    staleMessage: 'The draft has changed since this sentence was listed.'
-  });
+  if (button) {
+    var id = button.getAttribute('data-draft'), entry = promisesByDraft[id];
+    var row = entry && entry.current[Number(button.getAttribute('data-promise'))];
+    if (!row) return;
+    openDraftSelection(id, {
+      text: entry.text,
+      start: row.start,
+      end: row.end,
+      onStale: renderPromises,
+      staleMessage: 'The draft has changed since this sentence was listed.'
+    });
+    return;
+  }
+  var earlier = e.target.closest('[data-earlier]');
+  if (!earlier) return;
+  var eid = earlier.getAttribute('data-draft'), eEntry = promisesByDraft[eid];
+  var eRow = eEntry && eEntry.earlier[Number(earlier.getAttribute('data-earlier'))];
+  if (!eRow) return;
+  openDraftComparePost(eid, eRow.post);
 });
 copyPromises.addEventListener('click', function () {
   var lines = renderPromises(); /* include edits and renames since the last analysis */
@@ -11676,12 +12276,30 @@ applyCompactBtn.addEventListener('click', function () {
   showToast('Compacted: ' + fmt(r.saved) + ' characters fewer, same rendering. ' + UNDO_HINT + ' undoes it.');
 });
 
+function afterMainCopy(id, src, copied, kind, baseMsg) {
+  if (!draftReady || draftMeta.active !== id || ta.value !== src) return baseMsg;
+  var rec = { draftId: id, from: src, text: copied, kind: kind };
+  lastCopied = rec;
+  if (kind === 'compact') lastCompactCopy = rec;
+  var trimmed = copied.trim();
+  var posts = readPosted(id);
+  var alreadyNewest = posts.length > 0 && posts[posts.length - 1].text.trim() === trimmed;
+  if (!trimmed || alreadyNewest || src === EXAMPLE) return baseMsg;
+  postedNudge = true;
+  renderDraftTabs();
+  return baseMsg + '. After posting it, click Mark posted to record it.';
+}
+
 copyCompactBtn.addEventListener('click', function () {
   var r = compactResult(true);
   if (!r) { showToast('Compaction needs Marked and DOMPurify, which did not load'); return; }
-  copyText(r.text, r.saved > 0
+  var id = draftMeta.active, src = ta.value;
+  var msg = r.saved > 0
     ? 'Copied the compact form: ' + fmt(r.saved) + ' characters fewer, same rendering'
-    : 'Copied (nothing to compact)');
+    : 'Copied (nothing to compact)';
+  copyText(r.text, msg, null, function (baseMsg) {
+    return afterMainCopy(id, src, r.text, 'compact', baseMsg);
+  });
 });
 
 /* ---- autofix ---- */
@@ -11701,6 +12319,7 @@ function setSourceText(next, selStart, selEnd) {
   } catch (e) { ok = false; }
   if (!ok || ta.value !== next) ta.value = next;
   editSeq++;
+  clearPostedNudge();
   if (typeof selStart === 'number') {
     try { ta.setSelectionRange(selStart, typeof selEnd === 'number' ? selEnd : selStart); } catch (e) {}
   }
@@ -11853,6 +12472,7 @@ function schedule() {
 
 onEditor('input', function () {
   if (!draftReady) return; /* nothing belongs to a draft before they are restored */
+  clearPostedNudge();
   userEdited = true; clearTimeout(compactTimer); saveDraftSoon(); schedule();
 });
 /* beforeunload is not delivered reliably (mobile, bfcache); pagehide is. */
@@ -11947,12 +12567,18 @@ onEditor('scroll', function () {
 });
 
 copyBtn.addEventListener('click', function () {
-  copyText(ta.value, 'Copied: paste it straight into OpenReview');
+  var id = draftMeta.active, src = ta.value;
+  copyText(src, 'Copied: paste it straight into OpenReview', null, function (baseMsg) {
+    return afterMainCopy(id, src, src, 'source', baseMsg);
+  });
 });
 /* `from`: the button in a dialog that asked for the copy, which keeps the
    focus; the editor behind the dialog is never selected then. */
-function copyText(txt, msg, from) {
-  var ok = function () { showToast(msg); };
+function copyText(txt, msg, from, onOk) {
+  var ok = function () {
+    var m = typeof onOk === 'function' ? onOk(msg) : msg;
+    showToast(typeof m === 'string' ? m : msg);
+  };
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(txt).then(ok).catch(function () { fallbackCopy(txt, ok, from); });
   } else {
