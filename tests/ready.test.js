@@ -137,6 +137,6 @@ test('draftReadiness tolerates empty and non-string inputs without throwing', ()
     assert.equal(r.limit, 0);
     assert.equal(r.over, false);
     assert.equal(r.coverage, null);
-    assert.equal(r.ready, true);
+    assert.equal(r.ready, false);
   }
 });
