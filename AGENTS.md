@@ -505,6 +505,73 @@ Drafts are grouped into papers (3.13; design note and Fable's review in
   paper or creating papers of one name at the same moment (the later write wins, or two papers
   of one name).
 
+## Posted copies
+
+The users write each discussion round in the same draft: after posting the rebuttal they edit
+that draft into the follow-up answer. 3.15 records what was posted as a **list of posts per
+draft** (design: `reviews/2026-11-28/brief-315-v2.md`, git-ignored; it replaced a plan with
+one copy per draft and follow-up tabs linked in the papers record, which stays deferred).
+
+- **Storage**: `POSTED_PREFIX + id` (`rebuttal-bench-posted-<id>`) holds `{posts: [{at, text}]}`,
+  oldest first, at most `POSTS_MAX` (pure: `parsePosted`, `serializePosted`, `postedChanged`,
+  `tests/posted.test.js`). **The key's presence is the mark**: nothing about posts goes into the
+  draft list, the papers record, `prefs` or History's keys, so a mark can never disagree with
+  its text. In localStorage only, like reviews and the word list: never the asynchronous store.
+  `readPosted` reads the stored value at every use. `writePosted` has its own
+  `localStorage.setItem` and `removeItem`, **never `fallbackSet`**, whose memory copy and
+  retries could later write an old list over another window's newer one, and makes no room.
+  **A write refused for space changes nothing and the action says so** (`POSTED_FULL`): a first
+  version kept the list in memory instead, and the release review lost posts three ways
+  through it (another window's older event dropped it, a Remove wrote the memory copy over a
+  post another window had changed: `reviews/2026-11-28/codex-review-315`). Only a browser that
+  keeps no data for the page (`!canLocalRead`) holds posts in `postedMem`. Every change re-reads
+  the list just before writing (again after any question it asks) and finds the post it
+  replaces or removes by `at` and text (`postIndex`). `deleteDraft` removes the key with its
+  draft (and asks when the draft has posts, even with a blank text), `pruneHistory` drops the
+  keys of drafts deleted elsewhere (the open draft's kept), and a `storage` event or `pageshow`
+  (persisted) only redraws. `openPostsSeen` keeps the open draft's posts as last seen while it
+  had any, and `recreateOpenDraft` writes them back when nothing is stored under the key (a
+  draft deleted elsewhere and re-created here, whose Delete removed its posts). 3.13 and 3.14
+  ignore the keys; a key their Delete leaves behind is pruned here.
+- **The dialog** (`#postedDialog`, modal, closed by `openDraft` and bound to its draft):
+  recording needs the draft read completely in a writable editor and not the example. *Mark as
+  posted* appends the chosen text, trimmed (the draft, the compact copy made from exactly the
+  editor's text, or a paste); *Replace post N* replaces the newest; *Remove* any. A post's text
+  that differs from the editor is kept as a History version before it is replaced or removed,
+  since nothing else can rebuild it; when History cannot keep it (storage full), the author is
+  asked first (`keepPostText`). The paste box lives in a same-origin `srcdoc` iframe, like the
+  review box, so its typing never enters the editor's undo history (Escape there closes the
+  dialog too).
+- **Readers**: the tabs and the *Posted* button (`postedChanged` against the trimmed text),
+  History's Compare (a post is the old side), Promises (`postedPromises`: the draft's rows
+  marked posted or new by `promiseKey`, and the rows of earlier posts the draft no longer has,
+  each naming the newest post that had it; a post's rows are kept by its text between renders),
+  `promiseChecklist` (with no posts in the open paper, 3.14's lines exactly; otherwise *Posted*
+  first, then *Not marked as posted*), Ready (a draft equal to its newest post is *posted* and
+  counted apart), Export and Import (`posted`, an optional field of the version 1 file, which
+  3.14's `readDraftsFile` ignores; Import writes posts only for the tabs it adds, and
+  `importPlan` takes a draft with posts for one already here only when a draft of the same text
+  holds all its posts: a draft cleared for the next round is blank, like a fresh page's).
+  A tab's mark compares only a text this window knows (`knownDraftText`), and a draft saved in
+  another window redraws the tabs.
+- **The reminder** (`afterMainCopy`, `postedNudge`): after *Copy source* or *Copy compact* of the
+  open draft, when the copied text is not its newest post, the toast says to record the post and
+  the button is marked until the dialog opens, the draft switches or the text changes. Copy
+  buttons inside dialogs give no reminder.
+- Known limits, accepted: posts stay in this browser (Export and Import carry them); two windows
+  recording at the same moment, the later write wins; with storage full nothing can be recorded
+  until room is made; a window with a draft open that another window removed every post of,
+  and that later re-creates the draft after a deletion elsewhere, writes the posts it last saw
+  back.
+- **Posts do not count for review coverage.** A follow-up written in the same draft shows the
+  rebuttal's points as open, as in 3.14. A version that credited a point answered in a recorded
+  post (`coverageWithPosts`) was reverted before release: the users paste the reviewer's reply
+  under the review, where `reviewPoints` folds a new question into the last list item (then
+  credited to the old post) or drops it after a score field, so Ready approved a follow-up
+  that had not answered it, and a draft cleared for the next round
+  (`reviews/2026-11-28/codex-recheck-315`). Redo it only with a design for the reply (3.16
+  pairs it with a per-point *no answer needed* switch).
+
 ## Splitting
 
 `splitComment(text, limit, {label})` (pure) cuts only where a comment can end: between top-level
@@ -748,7 +815,10 @@ for byte after every papers action; and the released 3.12 page, read by its tag 
 (CI checks out the whole history for it), in a second tab on the same storage, which shares
 localStorage across `file:` pages in Chrome), Ready to post and Find across drafts (rows and
 scoping, the panel across a reload, a click selecting in a draft still loading, Replace all in
-the open draft only, the results list in view, storage byte for byte), and that no page errors
+the open draft only, the results list in view, storage byte for byte), posted copies (marking,
+a second post, Replace and Remove with History, the paste box's undo, the reminder after copying,
+deletion and pruning, Promises and the grouped checklist, Ready, Export and Import, the released
+3.14 page by its tag `v3.14.0` in a second tab, storage byte for byte), and that no page errors
 were thrown. Add a
 check there for any new browser-only behavior.
 

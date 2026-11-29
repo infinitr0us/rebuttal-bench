@@ -58,14 +58,19 @@ leave the browser: they autosave on this device only.
   revised Section 3*). Click one to open its draft at the sentence; *Copy as checklist* copies
   the commitments as a Markdown to-do list with their tab names, for the revision. A draft not
   read yet is marked *not checked*. It errs on the side of missing an indirect promise rather
-  than listing a sentence that promises nothing.
+  than listing a sentence that promises nothing. Once you record posts (see *Posted*), each
+  promise shows whether it was *posted* or is *new*, a promise you posted and later cut from the
+  draft stays listed (click it to compare that post with the draft), and the checklist lists the
+  posted promises first.
 - **Ready to post.** The *Ready to post* panel lists every draft of the open paper with its
   length against the limit, the analyzer's errors and warnings, placeholders, words from your
   anonymity list, how many of its review's points it answers (when the draft has a review) and
   its promises still to do. A draft is ready when it fits the limit and has no error, placeholder
   or anonymity match left, and answers every point of its review; the summary reads *3 of 4
   ready*. MathJax's own TeX errors need a typeset, so they show only for the open draft. Click a
-  row to open that draft.
+  row to open that draft. A draft unchanged since you recorded its post shows *posted* and is
+  counted apart (*1 of 2 ready, 2 posted*); once you edit it for the next round, its verdict
+  comes back.
 - **Editing.** *Find* (Ctrl+F or ⌘F in the editor) searches and replaces in the source, with the
   matches highlighted; one undo takes back *Replace all*. Tick *All drafts* to list the matches
   in every draft of the open paper, up to three per draft with the text around them; click one to
@@ -88,8 +93,9 @@ leave the browser: they autosave on this device only.
   ICLR's discussion is open), *Split into comments…* in the Compaction panel cuts a draft that is
   over the limit into parts under it, numbered like (1/3): only between paragraphs, table rows
   (the header goes with every piece), list items or sentences, never inside a formula or code.
-  Each part can be copied, or opened as drafts of its own. Since each comment is typeset on its
-  own, it warns when a part uses a `\newcommand` or `\label` from another part, and repeats link
+  Each part can be copied, or opened as drafts of its own. Each part should stand alone, because
+  what MathJax knows from other comments depends on the order the forum shows them in, so it
+  warns when a part uses a `\newcommand` or `\label` from another part, and repeats link
   reference definitions where they are needed. With a one-response venue chosen, it says so.
 - **Drafts.** One tab per text you are writing: an answer per reviewer, a general response, a
   follow-up. Each tab shows its length (red over the limit), so the answers can be balanced at
@@ -102,6 +108,15 @@ leave the browser: they autosave on this device only.
   reviewer (an answer copied from their draft), an ID in other capitals than its tab, and a
   pointer such as *please refer to our response to Reviewer Ab12, Q2* when that reviewer's drafts
   label no Q2. Mentions in passing and joint thanks are left alone.
+- **Posted.** After posting a draft on OpenReview, click *Mark posted* in the draft tools to
+  record what you posted: the draft as it is, the compact copy you just copied, or text you
+  paste (after an edit in OpenReview's own box). Write the next round in the same tab and
+  record that too: each draft keeps its posts (up to 20), and its tab shows ✓ while the draft
+  matches the newest one and ✓* once you have edited it since. The dialog lists the posts, and
+  any of them can be compared with the draft or removed; *Replace post N* corrects the newest
+  one. Text a post loses that way is kept in *History* first. After *Copy source* or *Copy
+  compact*, the page reminds you to record the post. Posts stay in this browser; *Export* and
+  *Import* carry them.
 - **Papers.** With several submissions under review at once, group their drafts by paper:
   *New paper* (in the draft tools) names a paper and opens its first draft. A row of papers
   then appears above the draft tabs, each with its number of drafts and a mark when one is over
@@ -136,7 +151,7 @@ leave the browser: they autosave on this device only.
   you do not have yet becomes a new tab, and no draft is replaced or changed. The online page and
   a downloaded copy of it keep separate drafts; to move drafts between them, or to another
   browser, export them in one and import them in the other. *Compare* shows what changed between
-  the open draft and an earlier version, another draft or a co-author's copy you paste in
+  the open draft and an earlier version, a post you recorded, another draft or a co-author's copy you paste in
   (insertions underlined, deletions struck through, with counts); it changes nothing. *Print
   this draft* and *Print all drafts* print the comments as OpenReview renders them, with typeset
   math, each with its title and its length against the limit, for an advisor who reads no
