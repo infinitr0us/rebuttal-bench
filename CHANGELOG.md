@@ -1,5 +1,35 @@
 # Changelog
 
+## 3.15.0 (unreleased)
+
+### Posted
+- *Mark posted* in the draft tools records what you posted on OpenReview from a draft: the
+  draft as it is, the compact copy (after *Copy compact* of the same text) or text you paste,
+  for an edit made in OpenReview's own box. The paste box keeps its own undo, apart from the
+  editor's. Each draft keeps a list of posts, up to 20, for discussions whose next round is
+  written in the same tab. The dialog lists them; any of them can be compared with the draft or
+  removed, and *Replace post N* corrects the newest. Text a post loses that way is kept in
+  *History* first.
+- A tab shows ✓ while its draft matches its newest post and ✓* once the draft has changed since;
+  its tooltip gives the time.
+- *Compare* in *History* offers each post as the earlier side.
+- *Promises* marks each promise of a draft with posts as *posted* or *new*, and keeps listing
+  what an earlier post promised that the draft no longer says (*Posted earlier, no longer in the
+  draft*; a click compares that post with the draft). *Copy as checklist* lists the posted
+  promises first, then the ones not marked as posted. Without posts it copies the same list as
+  before.
+- *Ready to post* shows a draft unchanged since its newest post as *posted* and counts it apart
+  (*1 of 2 ready, 2 posted*). An edited one gets its verdict back, marked *changed since posted*.
+- After *Copy source* or *Copy compact* of a text not recorded yet, the message and a mark on
+  *Mark posted* remind you to record the post, and the dialog then has what you copied selected.
+- Posts are kept in this browser only, apart from the drafts, like reviews: never in the
+  asynchronous store, the papers record or the settings. Deleting a draft deletes its posts.
+  *Export* and *Import* carry them; 3.14 imports such a file and leaves the posts out.
+
+### Fixed
+- The README still said OpenReview typesets each comment on its own; 3.14 corrected the page,
+  and now the README says why a split part should stand alone.
+
 ## 3.14.0 (2026-11-28)
 
 ### Ready to post
