@@ -7198,7 +7198,7 @@ var REVIEW_ITEM = new RegExp('^([ \\t]{0,8})(?:(\\d+)[.)]|\\((\\d+)\\)|([-*•�
 
 /* The field a line names, as {letter, name, rest: the text after the name
    on the same line}, or null. Markup around the name (**, ##) is ignored. */
-function reviewField(line) {
+function reviewField(line, currentLetter) {
   var m = /^[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*|__)?[ \t]*([A-Za-z][A-Za-z '?,/&-]*?)[ \t]*(?:\*\*|__)?[ \t]*(?::|：|$)(?:(?:\*\*|__)[ \t]*)?(.*)$/.exec(line);
   if (!m) return null;
   var title = m[1].trim(), name = title.toLowerCase().replace(/\s*&\s*/g, ' and ').replace(/\s+/g, ' ');
@@ -7213,6 +7213,11 @@ function reviewField(line) {
     if (!/ (?:Acknowledgement|Acknowledgment|Assessment|Declaration|Decision|Justification|Rating|Score|Recommendation|Confidence)$|^(?:Code Of Conduct|Ethics|Ethical)\b/.test(title)) return null;
     letter = null;
   }
+  /* Inside a point field, "Clarity: the notation ..." is prose; the
+     corresponding administrative field reads "Clarity: 3: good". */
+  var value = m[2].trim();
+  if (currentLetter && /^(?:quality|clarity|significance|originality|soundness|presentation|contribution)$/i.test(title) &&
+      value && !/^(?:\d|(?:excellent|good|fair|poor|weak|strong|adequate|satisfactory)\.?$)/i.test(value)) return null;
   return { letter: letter, name: title, rest: m[2] };
 }
 
@@ -7292,10 +7297,11 @@ function reviewLines(text) {
   while ((m = re.exec(text)) && m[0]) lines.push({ text: m[1], start: m.index });
   return lines;
 }
+function reviewSentenceEnded(previous) { return /[.!?。？！]["')\]]?$/.test(previous); }
 function newReviewStatement(line, previous) {
   var body = line.trim();
   var fresh = /^(?:(?:missing|unclear|limited|please|another concern|some (?:other|further) limitations)\b|(?:why|how|could|can|does|do|what|which)\b.*\?)/i.test(body);
-  return !/^\s/.test(line) && !/^[,.;:?!)]/.test(body) && (fresh || /[.!?。？！]["')\]]?$/.test(previous));
+  return !/^\s/.test(line) && !/^[,.;:?!)]/.test(body) && (fresh || reviewSentenceEnded(previous));
 }
 function reviewPoints(text) {
   var out = { reviewer: null, points: [] };
@@ -7306,11 +7312,7 @@ function reviewPoints(text) {
   var lines = reviewLines(text);
   var fields = [], cur = null;
   lines.forEach(function (l) {
-    var f = reviewField(l.text);
-    /* Inside a field of points, "Clarity: the notation in Sec. 3 is ..." is
-       one of them; a score field reads "Clarity: 3: good". */
-    if (f && cur && cur.letter && /^(?:quality|clarity|significance|originality|soundness|presentation|contribution)$/i.test(f.name) &&
-        f.rest.trim() && !/^(?:\d|(?:excellent|good|fair|poor|weak|strong|adequate|satisfactory)\.?$)/i.test(f.rest.trim())) f = null;
+    var f = reviewField(l.text, cur && cur.letter);
     if (f) {
       cur = { letter: f.letter, name: f.name, lines: [] };
       fields.push(cur);
@@ -7404,73 +7406,109 @@ function matchReviewCut(text, cut) {
   while (i < text.length && /[^\S\r\n]/.test(text.charAt(i))) i++;
   return i === text.length || /[\r\n]/.test(text.charAt(i)) ? i : -1;
 }
-/* A suggestion only. An administrative field can itself have two paragraphs.
-   `from`: the cut of the post before (0 for the first), so a later post is
-   never offered a place above it. A forum copy's own header ("Official
-   Comment by Reviewer ab12") after some text is where a reply starts, at any
-   round; the last-field rule reads only the original review, since a bare
-   second reply under a first gives nothing to tell them apart. */
+/* An administrative value can have a second paragraph. Suggest its boundary
+   to the author and stop reading field names inside the possible reply. */
 function proposeReviewCut(text, from) {
   if (typeof text !== 'string') return null;
   from = typeof from === 'number' && from > 0 ? from : 0;
-  var all = reviewLines(text), before = -1;
-  for (var h = 0; h < all.length; h++) {
-    if (all[h].start < from) continue;
-    if (/^\s*Official Comment by\b/i.test(all[h].text) && before > from) return { end: before, reply: all[h].start };
-    if (all[h].text.trim()) before = all[h].start + all[h].text.length;
+  var lines = reviewLines(text), before = -1, header = null, lastPoint = -1, limit = lines.length;
+  var fields = [], currentLetter = null;
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i];
+    if (line.start < from) continue;
+    if (/^\s*Official Comment by\b/i.test(line.text) && before > from) {
+      header = { end: before, reply: line.start };
+      limit = i;
+      break;
+    }
+    if (line.text.trim()) before = line.start + line.text.length;
+    if (!from) {
+      var f = reviewField(line.text, currentLetter);
+      fields[i] = f;
+      if (f) currentLetter = f.letter;
+      /* A Markdown section heading in a reply ("### Questions") is not a
+         new form field. A field label such as "**Questions:**" still is. */
+      if (f && f.letter && !/^\s*#{1,6}\s+[^:：]+$/.test(line.text)) lastPoint = i;
+    }
   }
-  if (from) return null;
-  var lines = all, last = -1, field;
-  lines.forEach(function (l, i) {
-    var f = reviewField(l.text);
-    if (f) { last = i; field = f; }
-  });
-  if (!field || field.letter) return null;
-  var end = field.rest.trim() ? lines[last].start + lines[last].text.length : -1, blank = false;
-  for (var i = last + 1; i < lines.length; i++) {
-    var l = lines[i];
-    if (!l.text.trim()) { blank = end >= 0; continue; }
-    if (blank) return { end: end, reply: l.start };
-    end = l.start + l.text.length;
+  if (from) return header;
+  var admin = false, end = -1, blank = false;
+  for (var k = Math.max(0, lastPoint); k < limit; k++) {
+    var l = lines[k], field = fields[k];
+    if (field) {
+      admin = !field.letter;
+      end = field.rest.trim() ? l.start + l.text.length : -1;
+      blank = false;
+    } else if (admin && l.text.trim()) {
+      if (blank) return { end: end, reply: l.start };
+      end = l.start + l.text.length;
+    } else if (admin && end >= 0) blank = true;
   }
-  return null;
+  return header;
 }
 
-/* Replies have no score or praise fields to discard. Preserve list numbers,
-   the reviewer's labels and quoted lines as text with their source offsets. */
+/* A point is one contiguous slice of the clipboard. A form separates its
+   title and comment; only its labels, byline and date are chrome. */
 function replyPoints(text) {
   if (typeof text !== 'string' || !text.trim()) return [];
-  var points = [], lines = reviewLines(text), item = null, listIndent = null, previous = '';
-  var first = 0;
-  while (first < lines.length && !lines[first].text.trim()) first++;
-  var field = first;
-  if (lines[field] && /^Official Comment by Reviewer\b/i.test(lines[field].text.trim()) &&
-      lines[field + 1] && /^\d{1,2} \w+ \d{4},/.test(lines[field + 1].text.trim())) field += 2;
-  var comment = field;
-  if (lines[field] && /^\s*Title[:：]/i.test(lines[field].text)) {
-    comment++;
-    if (/^\s*Title[:：]\s*$/i.test(lines[field].text) && lines[comment] && !/^\s*Comment[:：]/i.test(lines[comment].text)) comment++;
-    while (lines[comment] && !lines[comment].text.trim()) comment++;
+  var points = [], lines = reviewLines(text);
+  function stripLabel(line, prefix) {
+    line.text = line.text.slice(prefix.length);
+    line.start += prefix.length;
   }
-  if (lines[comment] && /^\s*Comment[:：]/i.test(lines[comment].text)) {
-    var prefix = /^\s*Comment[:：][ \t]*/i.exec(lines[comment].text)[0].length;
-    lines[comment] = { text: lines[comment].text.slice(prefix), start: lines[comment].start + prefix, header: true };
-    lines.splice(field, comment - field);
-  }
-  lines.forEach(function (l) {
-    var body = l.text.trim();
-    if (l.header) { item = null; listIndent = null; }
-    if (!body) { item = null; listIndent = null; previous = ''; return; }
-    var marker = REVIEW_ITEM.exec(l.text);
-    var beginsItem = marker && (listIndent === null || marker[1].length <= listIndent);
-    if (!item || beginsItem || (listIndent === null && !/^>/.test(body) && newReviewStatement(l.text, previous))) {
-      item = { start: l.start + l.text.search(/\S/), end: l.start };
-      points.push(item);
-      listIndent = marker ? marker[1].length : null;
+  function readBody(first, end) {
+    var item = null, last = null, pending = -1, listIndent = null, previous = '';
+    for (var i = first; i < end; i++) {
+      var l = lines[i], body = l.text.trim();
+      if (!body) { item = null; listIndent = null; previous = ''; continue; }
+      var start = l.start + l.text.search(/\S/), stop = start + body.length;
+      if (!REVIEW_WORD.test(body)) {
+        if (last) last.end = stop;
+        else if (pending < 0) pending = start;
+        continue;
+      }
+      var marker = REVIEW_ITEM.exec(l.text);
+      var beginsItem = marker && (listIndent === null || marker[1].length <= listIndent);
+      if (!item || beginsItem || (!/^>/.test(body) && newReviewStatement(l.text, previous) &&
+          (listIndent === null || reviewSentenceEnded(previous)))) {
+        item = { start: pending >= 0 ? pending : start, end: stop };
+        points.push(item);
+        pending = -1;
+        listIndent = marker ? marker[1].length : null;
+      }
+      item.end = stop;
+      last = item;
+      previous = body;
     }
-    item.end = l.start + l.text.replace(/\s+$/, '').length;
-    previous = body;
-  });
+  }
+  function readForm(first, end) {
+    while (first < end && !lines[first].text.trim()) first++;
+    if (first === end) return;
+    var comment = first, title = /^\s*Title[:：][ \t]*/i.exec(lines[first].text);
+    if (title) {
+      while (comment < end && !/^\s*Comment[:：]/i.test(lines[comment].text)) comment++;
+      if (comment === end) { readBody(first, end); return; }
+      stripLabel(lines[first], title[0]);
+      var start = lines[first].start, endTitle = lines[comment].start;
+      var titleText = text.slice(start, endTitle), value = titleText.trim();
+      if (REVIEW_WORD.test(value)) {
+        start += titleText.search(/\S/);
+        points.push({ start: start, end: start + value.length });
+      }
+    }
+    var label = /^\s*Comment[:：][ \t]*/i.exec(lines[comment].text);
+    if (label) stripLabel(lines[comment], label[0]);
+    readBody(comment, end);
+  }
+  var first = 0;
+  for (var h = 0; h + 1 < lines.length; h++) {
+    if (!/^Official Comment by (?:Reviewer|Area Chair) [\w-]+$/i.test(lines[h].text.trim()) ||
+        !/^\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}, \d{2}:\d{2}$/.test(lines[h + 1].text.trim())) continue;
+    readForm(first, h);
+    first = h + 2;
+    h++;
+  }
+  readForm(first, lines.length);
   points.forEach(function (p, i) {
     p.text = text.slice(p.start, p.end);
     p.excerpt = p.text;
@@ -7491,14 +7529,15 @@ function reviewRounds(text, posts) {
     else if (cuts.indexOf(end) < 0) cuts.push(end);
   });
   cuts.sort(function (a, b) { return a - b; });
-  var original = reviewPoints(cuts.length ? text.slice(0, cuts[0]) : text);
+  var firstEnd = cuts.length ? cuts[0] : text.length, prefix = text.slice(0, firstEnd);
+  var tail = posts.length ? proposeReviewCut(prefix) : null;
+  var original = reviewPoints(tail ? prefix.slice(0, tail.end) : prefix);
   var points = original.points, maxC = '0';
   points.forEach(function (p) {
     var digits = p.label.slice(1);
     if (p.letter === 'C' && (digits.length > maxC.length || (digits.length === maxC.length && digits > maxC))) maxC = digits;
   });
-  cuts.forEach(function (start, i) {
-    var end = i + 1 < cuts.length ? cuts[i + 1] : text.length;
+  function addReply(start, end, field) {
     replyPoints(text.slice(start, end)).forEach(function (p) {
       /* Reviewers can supply a label beyond Number's exact integer range. */
       var k = maxC.length;
@@ -7506,11 +7545,15 @@ function reviewRounds(text, posts) {
       var head = k ? maxC.slice(0, k - 1) + (+maxC.charAt(k - 1) + 1) : '1';
       maxC = head + maxC.slice(k).replace(/9/g, '0');
       p.label = 'C' + maxC;
-      p.field = 'Reply ' + (i + 1);
+      p.field = field;
       p.start += start;
       p.end += start;
       points.push(p);
     });
+  }
+  if (tail) addReply(tail.reply, firstEnd, 'After the review');
+  cuts.forEach(function (start, i) {
+    addReply(start, i + 1 < cuts.length ? cuts[i + 1] : text.length, 'Reply ' + (i + 1));
   });
   return { points: points, reviewer: original.reviewer, cuts: cuts, positions: positions, unplaced: unplaced };
 }
@@ -7565,7 +7608,8 @@ function reviewCoverage(points, draft) {
      share it, only their full text distinguishes the corresponding answers. */
   var counts = Object.create(null);
   var needles = points.map(function (p) {
-    var full = reviewNeedle(p.text), openings = [];
+    var words = p.reply ? replyQuoteText(p) : p.text;
+    var full = reviewNeedle(words), openings = [];
     function add(s) {
       var opening = s.slice(0, 40).trim();
       if (opening && openings.indexOf(opening) < 0) {
@@ -7575,8 +7619,8 @@ function reviewCoverage(points, draft) {
     }
     if (p.reply) {
       /* A numeric list marker is not the first sentence of its item. */
-      var marker = REVIEW_ITEM.exec(p.text);
-      var prose = marker && p.text.slice(marker[0].length).trim() ? reviewNeedle(p.text.slice(marker[0].length)) : full;
+      var marker = REVIEW_ITEM.exec(words);
+      var prose = marker && words.slice(marker[0].length).trim() ? reviewNeedle(words.slice(marker[0].length)) : full;
       var sentences = prose.replace(/([.!?]["')\]]*)\s+|([。？！])\s*/g, '$1$2\n').split('\n');
       sentences.forEach(add);
     } else add(full);
@@ -7589,14 +7633,19 @@ function reviewCoverage(points, draft) {
     for (var j = 0; j < needle.openings.length; j++) {
       var opening = needle.openings[j], probe = counts[opening] > 1 ? needle.full : opening;
       var hit = flat.indexOf(probe);
-      /* A short sentence in ordinary prose can match by coincidence. */
-      if (probe.length < 15) {
-        while (hit >= 0 && ((hit && REVIEW_WORD.test(flat.charAt(hit - 1)) && REVIEW_WORD.test(probe.charAt(0))) ||
-            (REVIEW_WORD.test(probe.slice(-1)) && REVIEW_WORD.test(flat.charAt(hit + probe.length))) || !quoted[at[hit]])) {
-          hit = flat.indexOf(probe, hit + 1);
+      while (hit >= 0) {
+        var start = at[hit], end = at[hit + probe.length - 1] + 1;
+        var inside = true;
+        if (p.reply) {
+          for (var q = start; q < end; q++) if (!quoted[q]) { inside = false; break; }
         }
+        if (inside && (probe.length >= 15 || (quoted[start] &&
+            !(hit && REVIEW_WORD.test(flat.charAt(hit - 1)) && REVIEW_WORD.test(probe.charAt(0))) &&
+            !(REVIEW_WORD.test(probe.slice(-1)) && REVIEW_WORD.test(flat.charAt(hit + probe.length)))))) {
+          return { label: p.label, status: 'quoted', start: start, end: end };
+        }
+        hit = flat.indexOf(probe, hit + 1);
       }
-      if (hit >= 0) return { label: p.label, status: 'quoted', start: at[hit], end: at[hit + probe.length - 1] + 1 };
     }
     return { label: p.label, status: 'missing', start: -1, end: -1 };
   });
@@ -7606,7 +7655,7 @@ function reviewNeedle(s) {
   return s.replace(/[*_`]/g, '').replace(/[\s>]+/g, ' ').trim().toLowerCase();
 }
 function skipKey(p) {
-  var needle = reviewNeedle(p.text);
+  var needle = p.text.trim().replace(/\s+/g, ' ').toLowerCase();
   return needle.length + '-' + reviewHash(needle);
 }
 /* A caller can retain one cache per draft. Draft edits need only the draft's
@@ -7623,6 +7672,12 @@ function reviewProgress(review, draft, posts, skipped, cache) {
     cache.positionsKey = positionsKey;
   }
   var r = cache.rounds, points = r.points, status = reviewCoverage(points, draft);
+  var newestCut = r.positions[posts.length - 1];
+  if (newestCut >= 0 && !postedChanged(draft, posts)) {
+    points.forEach(function (p, i) {
+      if (p.end > newestCut) status[i] = { label: p.label, status: 'missing', start: -1, end: -1 };
+    });
+  }
   var previous = cache.posts || [], next = [];
   posts.forEach(function (post, k) {
     if (r.unplaced >= 0 && k >= r.unplaced) return;
@@ -7646,11 +7701,16 @@ function reviewProgress(review, draft, posts, skipped, cache) {
   return { points: points, status: status, reviewer: r.reviewer, cuts: r.cuts, positions: r.positions, unplaced: r.unplaced };
 }
 
-/* A point as a quote to answer under: "> **W2.** its text", on one line
-   (the reviewer's line breaks and nested bullets would start a list inside
-   the quote). */
+function replyQuoteText(p) {
+  /* A leading separator such as a code fence could hide the quoted sentence.
+     It still belongs to the point shown in Review. */
+  var lines = reviewLines(p.text);
+  for (var i = 0; i < lines.length; i++) if (REVIEW_WORD.test(lines[i].text)) return p.text.slice(lines[i].start);
+  return p.text;
+}
+/* Put the point on one line so nested bullets keep their place inside the quote. */
 function reviewQuote(p) {
-  return '> ' + (p.reply ? '' : '**' + p.label + '.** ') + p.text.replace(/\s+/g, ' ').trim();
+  return '> ' + (p.reply ? '' : '**' + p.label + '.** ') + (p.reply ? replyQuoteText(p) : p.text).replace(/\s+/g, ' ').trim();
 }
 /* The labels of the points no part of the draft answers yet, each on its own
    paragraph, with the point's first sentence quoted when `quotes`: the

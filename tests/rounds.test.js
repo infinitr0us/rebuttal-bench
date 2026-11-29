@@ -61,10 +61,10 @@ test('reply points own every word once, even field names, labels, list markers a
   for (const header of ['', 'Comment: ', 'Title: My reply\r\nComment:\r\n', 'Title:\r\nRebuttal\r\n\r\nComment:\r\n']) {
     const src = header + body;
     const points = A.replyPoints(src);
-    assert.equal(points.length, 6);
-    assert.deepEqual(plain(points.map(p => p.text)), ['Summary: unfinished.', 'Recommendation: lower.',
+    const title = header.includes('My reply') ? ['My reply'] : header.includes('Rebuttal') ? ['Rebuttal'] : [];
+    assert.deepEqual(plain(points.map(p => p.text)), [...title, 'Summary: unfinished.', 'Recommendation: lower.',
       '1. Timing:\r\n> quoted evidence', '2. Memory?', 'W2: Could you repeat it?', 'Rating: 6']);
-    checkRoundTrip(src, body, points);
+    checkRoundTrip(src, [...title, body].join('\n'), points);
   }
   assert.equal(A.replyPoints('Title: a real concern')[0].text, 'Title: a real concern');
 });
@@ -117,7 +117,7 @@ test('draft, post, skip and missing take precedence, with short sentence quotes 
   const keys = plain(points.map(A.skipKey));
   assert.deepEqual(states(A.reviewProgress(box, '**Q1.** Five.\n\n**C8.** Thank you.', posts, keys)), ['posted', 'labelled', 'skipped']);
   assert.deepEqual(states(A.reviewProgress(box, '> Thank you.', posts, keys)), ['posted', 'posted', 'quoted']);
-  assert.equal(A.skipKey({ text: '**MiSSing** >  words' }), A.skipKey({ text: 'missing\nwords' }));
+  assert.equal(A.skipKey({ text: '**MiSSing** >  words' }), A.skipKey({ text: '**missing**\n>\twords' }));
   assert.notEqual(A.skipKey({ text: 'missing word' }), A.skipKey({ text: 'missing words' }));
   for (const quotes of [true, false]) {
     const c = A.reviewProgress(box, '', posts);
@@ -162,7 +162,7 @@ test('unplaced posts leave an unresolved boundary even if the draft still labels
   const box = review + '\nConfidence: 4\n\n' + reply;
   const opts = { review: box, posts: [{ at: 1, text: answer }] };
   const r = A.draftReadiness(answer + '\n\nThank you.', opts);
-  assert.deepEqual(plain(r.coverage), { covered: 2, total: 2, unplaced: 1 });
+  assert.deepEqual(plain(r.coverage), { covered: 2, total: 3, unplaced: 1 });
   assert.equal(r.ready, false);
   assert.equal(A.draftReadiness(answer, { review }).ready, true);
 });
@@ -215,4 +215,134 @@ test('post fields survive local writes and backup round trips, with cuts private
   assert.deepEqual(plain(A.readDraftsFile(backup, 'drafts.json').drafts[0].posted), [
     { at: 1, text: 'First\npost', future: p.future }]);
   assert.deepEqual(plain(ps), [p]);
+});
+
+test('a recorded post exposes the administrative tail even when an earlier post is removed', () => {
+  const base = review + '\r\nConfidence: 4';
+  const question = 'Could you also report peak GPU memory?';
+  const box = base + '\r\n\r\n' + question;
+  const early = post(answer, base), late = post(answer + '\nWe used different seeds.', box, 2);
+  const cache = {};
+  for (const posts of [[early, late], [late], [{ text: answer, at: 1 }], []]) {
+    const p = A.reviewProgress(box, late.text, posts, [], cache);
+    if (!posts.length) {
+      assert.deepEqual(states(p), ['labelled', 'labelled']);
+      continue;
+    }
+    const last = p.points.at(-1);
+    assert.equal(last.text, box.slice(last.start, last.end));
+    assert.deepEqual([last.field, last.label, last.text], [posts.length === 2 ? 'Reply 1' : 'After the review', 'C8', question]);
+    assert.equal(p.status.at(-1).status, 'missing');
+    assert.equal(A.draftReadiness('Thank you.', { review: box, posts }).ready, false);
+    assert.equal(A.reviewProgress(box, A.reviewQuote(last), posts).status.at(-1).status, 'quoted');
+    assert.equal(A.reviewProgress(box, '', posts, [A.skipKey(last)]).status.at(-1).status, 'skipped');
+  }
+  const final = review + '\nFinal Justification:\nAn initial paragraph.\n\nA further justification.';
+  assert.equal(A.reviewProgress(final, '', []).points.length, 2);
+  assert.equal(A.reviewProgress(final, '', [post(answer, final)]).points.at(-1).field, 'After the review');
+});
+
+test('the first reply precedes a later Summary, Rating or forum header', () => {
+  const base = 'Summary:\nA first paragraph.\n\nA second paragraph.\nQuestions:\n- How many seeds?\nConfidence: 4';
+  const ask = 'The proof is incomplete.';
+  for (const later of ['Summary:\nUnchanged.\n\nPlease reply.', 'Rating: 4\n\nPlease reply.',
+    '### Questions\nA follow-up.\n\n### Summary\nUnchanged.\n\nMore detail.',
+    'Official Comment by Reviewer ab12\n29 Nov 2026, 09:14\nComment:\nI keep my score.']) {
+    const box = base + '\n\n' + ask + '\n\n' + later;
+    const proposed = A.proposeReviewCut(box);
+    assert.deepEqual(plain(proposed), { end: base.length, reply: base.length + 2 });
+    for (const end of [proposed.end, box.length]) {
+      const r = A.reviewProgress(box, 'Thank you.', [post('**Q1.** Five.', box.slice(0, end))]);
+      assert.equal(r.points[1].text, ask);
+      assert.equal(r.status[1].status, 'missing');
+    }
+  }
+  assert.equal(A.proposeReviewCut(base), null);
+  assert.equal(A.proposeReviewCut(base + '\n\nQuestions:\n- What about the variance?'), null);
+  assert.equal(A.proposeReviewCut('Questions:\nClarity: the notation is unclear.\n\nWhat does n represent?'), null);
+});
+
+test('reply evidence must lie wholly inside a blockquote of the draft or the post', () => {
+  const greeting = 'Thank you for the clarifications.';
+  const ask = 'Could you specify the number of optimizer steps?';
+  const p = A.replyPoints(greeting + ' ' + ask);
+  for (const draft of [greeting, '**C1.** ' + greeting, '> Thank you for\n\nthe clarifications.',
+    '> Thank you for\n\nthe\n\n> clarifications.']) {
+    assert.equal(A.reviewCoverage(p, draft)[0].status, 'missing');
+  }
+  const draft = greeting + '\n\n> Thank you for\n> the clarifications.';
+  const found = A.reviewCoverage(p, draft)[0];
+  assert.equal(found.status, 'quoted');
+  assert.equal(found.start, draft.indexOf('Thank', greeting.length));
+  assert.equal(A.reviewCoverage(p, '> ' + ask)[0].status, 'quoted');
+  assert.equal(A.reviewCoverage(A.reviewPoints('Questions: ' + ask).points, ask)[0].status, 'quoted');
+  const box = review + '\nConfidence: 4\n\n' + greeting + ' ' + ask;
+  assert.equal(A.reviewProgress(box, '', [post(greeting, box)]).status.at(-1).status, 'missing');
+  assert.equal(A.reviewProgress(box, '', [post('> ' + ask, box)]).status.at(-1).status, 'posted');
+});
+
+test('a posted draft cannot reuse a quote of the second sentence below its newest cut', () => {
+  const sentence = 'How many seeds did you use in the main experiments?';
+  const base = 'Questions:\n- The training setup is unclear. ' + sentence + '\nConfidence: 4';
+  const text = '**Q1.** Five.\n\n> ' + sentence;
+  const posts = [post(text, base)];
+  const box = base + '\n\n' + sentence + ' Table 2 lists three. Which is right?';
+  assert.equal(A.reviewProgress(box, '\r\n' + text.replace(/\n/g, '\r\n'), posts).status.at(-1).status, 'missing');
+  assert.equal(A.reviewProgress(box, '> Which is right?', posts).status.at(-1).status, 'quoted');
+});
+
+test('skip keys preserve identifier punctuation, Markdown marks and quote signs', () => {
+  const p = { text: 'What is the accuracy on `test_set`?' };
+  const key = A.skipKey(p);
+  for (const other of [p.text.replace('_', ''), p.text.replaceAll('`', ''), '> ' + p.text]) {
+    assert.notEqual(A.skipKey({ text: other }), key);
+  }
+  const base = 'Questions:\n- ' + p.text;
+  const box = base + '\n\n' + p.text.replace('_', '');
+  assert.deepEqual(states(A.reviewProgress(box, '', [post('A clarification.', base)], [key])), ['skipped', 'missing']);
+  assert.equal(A.skipKey({ text: p.text.toUpperCase().replace(' ', '\r\n  ') }), key);
+});
+
+test('a completed list sentence can be followed by a new unindented reply on the next line', () => {
+  const item = '1. Please give the throughput.', ask = 'Could you also report peak GPU memory?';
+  const split = A.replyPoints(item + '\n' + ask);
+  assert.deepEqual(plain(split.map(p => p.text)), [item, ask]);
+  assert.deepEqual(plain(A.reviewCoverage(split, '> Please give the throughput.').map(c => c.status)), ['quoted', 'missing']);
+  for (const near of [item + '\n  ' + ask, item.slice(0, -1) + '\n' + ask, item + '\n> still part of the quotation']) {
+    assert.equal(A.replyPoints(near).length, 1);
+  }
+});
+
+test('a form title is a point and only the forum byline and date disappear', () => {
+  const header = 'Official Comment by Reviewer ab12\r\n23 Nov 2024, 15:56';
+  const title = 'What is the peak memory?', body = 'Thank you for the update.';
+  const form = header + '\r\nTitle:\r\n' + title + '\r\n\r\nComment: ' + body;
+  const points = A.replyPoints(form);
+  checkRoundTrip(form, title + '\n' + body, points);
+  assert.deepEqual(plain(points.map(p => p.text)), [title, body]);
+  const wrapped = 'Title: What is the peak memory?\nPlease give units.\nComment:\n' + body;
+  assert.deepEqual(plain(A.replyPoints(wrapped).map(p => p.text)), [title + '\nPlease give units.', body]);
+  const box = review + '\n\n' + form;
+  assert.deepEqual(states(A.reviewProgress(box, answer, [post(answer, review)], [A.skipKey(points[1])])).slice(-2), ['missing', 'skipped']);
+  const two = body + '\n' + header + '\r\nComment: ' + title;
+  assert.deepEqual(plain(A.replyPoints(two).map(p => p.text)), [body, title]);
+  for (const near of [header.replace('ab12', 'ab12 explains this'), header.replace('Nov', 'pages'),
+    header.replace('15:56', '15:56 was the deadline')]) {
+    checkRoundTrip(near, near, A.replyPoints(near));
+  }
+});
+
+test('punctuation-only lines belong to adjacent text and leave every point quotable', () => {
+  for (const sep of ['***', '___', '```', '>']) {
+    for (const src of [sep + '\r\n\r\nFirst concern?', 'First concern?\n\n' + sep + '\n\nNext concern?',
+      '> A substantive quotation.\n' + sep + '\nCould you repeat it?']) {
+      const points = A.replyPoints(src);
+      checkRoundTrip(src, src, points);
+      assert.ok(points.some(p => p.text.includes(sep)));
+      assert.ok(points.every(p => /concern|quotation|repeat/.test(p.text)));
+      for (const [i,p] of points.entries()) assert.equal(A.reviewCoverage(points, A.reviewQuote(p))[i].status, 'quoted');
+    }
+    assert.equal(A.replyPoints(sep).length, 0);
+  }
+  assert.equal(A.replyPoints('***\n\n精度？').length, 1);
 });
