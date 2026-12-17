@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.17.0 (unreleased)
+## 3.17.0 (2026-12-17)
 
 ### More room to write
 - The header is one row. The editor's text size, the preview's zoom, *Sync scroll*,
