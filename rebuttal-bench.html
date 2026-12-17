@@ -1381,7 +1381,9 @@ window.MathJax = {
   }
 
   @media (max-width: 1279px) {
-    header, .controls { flex-wrap: wrap; }
+    header { flex-wrap: wrap; justify-content: flex-start; gap: 6px 10px; }
+    .brand { margin-right: 4px; }
+    .controls { display: contents; }
     .popover-sp { margin-left: 0; }
   }
 
