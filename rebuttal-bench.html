@@ -1396,11 +1396,13 @@ window.MathJax = {
     .statsbar { padding: 5px 14px; gap: 6px 14px; }
     footer { padding: 5px 14px; }
     /* The page scrolls as a whole: first screen is header + stats + the whole
-       source pane, followed by the preview (at least one viewport tall) and footer. */
+       source pane, followed by the preview and footer. The preview is exactly one
+       viewport tall and scrolls on its own: grown to its content, it left Sync
+       scroll nothing to move. */
     main {
       flex: none;
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: var(--source-pane-h, calc(100vh - 120px)) 1px minmax(100vh, auto);
+      grid-template-rows: var(--source-pane-h, calc(100vh - 120px)) 1px 100vh;
     }
     main > .pane:last-child { min-height: 100vh; }
     #mjStatus { margin-left: 0; }
@@ -2536,7 +2538,7 @@ var VENUES = [
     source: 'https://iclr.cc/Conferences/2027/AuthorGuidelines' },
   { id: 'aistats', name: 'AISTATS', label: 'AISTATS 2027', limit: 5000, unit: 'per review',
     links: 'external', linksBrief: 'no external links',
-    rule: 'one response per review, 5,000 characters each, and one extra answer of 2,500 characters to the preliminary meta-review (set the limit to 2,500 for that draft); no links to external content, not even to a figure; the AI-generated review is answered like the others (2027 rebuttal guidelines)',
+    rule: 'one response per review, 5,000 characters each, and one extra answer of 2,500 characters to the preliminary meta-review (the counter checks 5,000, so keep that answer to 2,500 yourself); no links to external content, not even to a figure; the AI-generated review is answered like the others (2027 rebuttal guidelines)',
     source: 'https://virtual.aistats.org/Conferences/2027/RebuttalGuidelines',
     parts: 'AISTATS allows a single response per review (plus one answer to the preliminary meta-review): a split may not be accepted.' },
   { id: 'kdd', name: 'KDD', label: 'KDD 2027', limit: null, unit: null,

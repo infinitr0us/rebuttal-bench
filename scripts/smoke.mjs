@@ -3248,6 +3248,39 @@ try {
       results.push([failures.length === 0,
         '3.17 layout meets editor line budgets, single-row header at >=1280px, full-screen stacked source pane and zero horizontal scroll',
         failures.join('; ')]);
+
+      /* Sync scroll moves the preview, stacked and side by side, and does nothing
+         when switched off. A stacked preview grown to its content once left it no
+         range to move (codex-review-317). Only the checkbox's state is touched,
+         without a change event, so no preference is written. */
+      const longText = cleanFixture + '\n\n' + cleanFixture.replace(/## Reviewer /g, '## Follow-up ');
+      const syncFailures = [];
+      for (const [w, h] of [[735, 830], [853, 930], [1470, 830]]) {
+        await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }, sessionId);
+        const s = await inPage(`
+          const was = syncBox.checked;
+          setSourceText(${JSON.stringify(longText)}, 0); updateAll(); renderPreview();
+          syncStackedHeight();
+          await wait(1500);
+          const run = async (on) => {
+            syncBox.checked = on;
+            ta.scrollTop = 0; await wait(80);
+            scroller.scrollTop = 0; await wait(80);
+            ta.scrollTop = ta.scrollHeight; await wait(250);
+            return scroller.scrollTop;
+          };
+          const range = scroller.scrollHeight - scroller.clientHeight;
+          const onTop = await run(true), offTop = await run(false);
+          syncBox.checked = was;
+          return { range, taRange: ta.scrollHeight - ta.clientHeight, onTop, offTop };`);
+        if (!(s.taRange > 0)) syncFailures.push(`${w}x${h} editor does not scroll (${s.taRange})`);
+        if (!(s.range > 0)) syncFailures.push(`${w}x${h} preview has no scroll range (${s.range})`);
+        if (!(s.onTop > s.range * 0.8)) syncFailures.push(`${w}x${h} preview at ${s.onTop} of ${s.range} with Sync scroll on`);
+        if (s.offTop !== 0) syncFailures.push(`${w}x${h} preview moved to ${s.offTop} with Sync scroll off`);
+      }
+      results.push([syncFailures.length === 0,
+        'Sync scroll moves a long preview to its end, stacked and side by side, and not when switched off',
+        syncFailures.join('; ')]);
     } finally {
       await send('Emulation.clearDeviceMetricsOverride', {}, sessionId);
       await inPage(`
