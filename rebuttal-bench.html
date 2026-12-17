@@ -553,7 +553,7 @@ window.MathJax = {
   .dclose:hover { border-color: var(--err); color: var(--err); }
   .dadd { border-style: dashed; }
   /* A box of its own (it was display: contents) so find's highlights can sit over the editor. */
-  .dpanel { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: max(110px, 30%); }
+  .dpanel { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: max(110px, 33.34%); }
   /* The source pane scrolls only when the editor's floor, the hazards' and
      the open panels' minimums do not fit (a short window). */
   main > .pane:first-child { overflow-y: auto; }
@@ -647,15 +647,63 @@ window.MathJax = {
   #src:focus { outline: none; background: var(--editor-focus); }
   #src::placeholder { color: var(--placeholder); }
 
+  /* panel strip under the editor: one panel open at a time */
+  .panel-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 4px;
+    padding: 4px 14px;
+    border-top: 1px solid var(--line);
+    background: var(--head-bg);
+    flex: none;
+  }
+  .pstrip-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--dim);
+    font-family: var(--sans);
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1.35;
+    white-space: nowrap;
+  }
+  .pstrip-btn:hover { color: var(--text); background: var(--btn-hover); }
+  .pstrip-btn[aria-expanded="true"] {
+    color: var(--accent-ink);
+    background: var(--panel);
+    border-color: var(--line);
+    font-weight: 600;
+  }
+  .pstrip-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .pstrip-btn .compact-sum, .pstrip-btn .pstrip-sum {
+    margin-left: 0;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+  .pstrip-btn .compact-sum:empty, .pstrip-btn .pstrip-sum:empty { display: none; }
+  #hazardsBtnCount.good { color: var(--ok); }
+  #hazardsBtnCount.bad { color: var(--title-warn); }
+  #hazardsBtnCount.err { color: var(--err); }
+
   /* hazards */
   .lint {
     flex: 0 1 auto;
-    max-height: 42%;
-    min-height: min(7em, 42%); /* its header and a card stay in view */
+    max-height: 45%;
+    min-height: min(7em, 45%); /* its header and a card stay in view */
     overflow-y: auto;
     border-top: 1px solid var(--line);
     background: var(--bg);
   }
+  .lint.is-empty { min-height: 0; }
+  .lint.is-empty .lint-head { display: none; }
   .lint-head {
     position: sticky;
     top: 0;
@@ -692,10 +740,10 @@ window.MathJax = {
   #fixAllBtn:hover { filter: brightness(1.12); }
 
   .lint-empty {
-    padding: 12px 18px 14px;
-    font-size: 12.5px;
+    padding: 7px 18px;
+    font-size: 12px;
     color: var(--dim);
-    line-height: 1.5;
+    line-height: 1.4;
   }
 
   .issue {
@@ -777,20 +825,22 @@ window.MathJax = {
     color: var(--text);
   }
 
-  /* compaction, wording, sections: with several open, they share the room
-     the editor leaves (it keeps a third of the pane) and scroll */
+  /* panels under the strip: only one open at a time, taking what it needs up to
+     45% of the pane while the editor keeps at least a third */
   .compact {
-    flex: 0 2 auto; /* they give way before the hazards do */
-    min-height: 2.4em;
+    flex: 0 1 auto;
+    max-height: 45%;
+    min-height: min(8em, 45%);
     overflow-y: auto;
     border-top: 1px solid var(--line);
     background: var(--head-bg);
     font-size: 12.5px;
   }
-  .compact[open] { min-height: 8em; } /* an open panel shows some of its content */
+  .compact:not([open]), .cheat:not([open]) { display: none; }
+  .compact > summary, .cheat > summary { display: none; }
   .compact-sum { margin-left: 6px; color: var(--ok); text-transform: none; letter-spacing: 0.02em; }
   .compact-sum.zero { color: var(--dim); }
-  .compact-body { max-height: 200px; overflow-y: auto; padding: 0 18px 10px; }
+  .compact-body { padding: 10px 18px 12px; }
   .compact-note { margin: 0 0 8px; color: var(--dim); font-size: 12px; line-height: 1.5; }
   .compact-note b { color: var(--text); font-weight: 600; }
   .trick { display: flex; align-items: center; gap: 8px; padding: 1px 0; color: var(--text); cursor: pointer; }
@@ -1002,21 +1052,15 @@ window.MathJax = {
 
   /* cheat sheet */
   .cheat {
+    flex: 0 1 auto;
+    max-height: 45%;
+    min-height: min(8em, 45%);
+    overflow-y: auto;
     border-top: 1px solid var(--line);
     background: var(--head-bg);
     font-size: 12.5px;
   }
-  .cheat summary, .compact summary {
-    padding: 8px 18px;
-    cursor: pointer;
-    color: var(--dim);
-    font-family: var(--mono);
-    font-size: 11px;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-  }
-  .cheat summary:hover, .compact summary:hover { color: var(--text); }
-  .cheat table { border-collapse: collapse; margin: 0 18px 14px; width: calc(100% - 36px); }
+  .cheat table { border-collapse: collapse; margin: 10px 18px 14px; width: calc(100% - 36px); }
   .cheat th, .cheat td {
     text-align: left;
     padding: 5px 10px;
@@ -1342,9 +1386,23 @@ window.MathJax = {
   }
 
   @media (max-width: 920px) {
-    main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(45vh, 1fr) 1px minmax(45vh, 1fr); }
+    html, body { height: auto; }
+    body { min-height: 100vh; }
+    header { padding: 6px 14px; gap: 6px 12px; }
+    .controls { gap: 6px; }
+    .controls select { max-width: 135px; }
+    .statsbar { padding: 5px 14px; gap: 6px 14px; }
+    footer { padding: 5px 14px; }
+    /* The page scrolls as a whole: first screen is header + stats + the whole
+       source pane, followed by the preview (at least one viewport tall) and footer. */
+    main {
+      flex: none;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: var(--source-pane-h, calc(100vh - 120px)) 1px minmax(100vh, auto);
+    }
+    main > .pane:last-child { min-height: 100vh; }
     #mjStatus { margin-left: 0; }
-    .lint { max-height: 34%; }
+    .lint, .compact, .cheat { max-height: 42%; }
     .paperbar .ptabs { display: none; }
     .paperbar .pselect { display: block; }
   }
@@ -1432,12 +1490,22 @@ window.MathJax = {
     </div>
     <div id="findResults" class="findresults" hidden aria-label="Matches across drafts"></div>
     <div id="draftPanel" class="dpanel" role="tabpanel"><div id="findMarks" class="findmarks" aria-hidden="true"></div><textarea id="src" spellcheck="false" placeholder="Type or paste your rebuttal…"></textarea></div>
-    <div class="lint">
+    <div class="panel-strip" id="panelStrip">
+      <button type="button" class="pstrip-btn" data-panel="hazards" aria-expanded="true" aria-controls="hazardsBox">Hazards <span id="hazardsBtnCount" class="pstrip-sum good">0</span></button>
+      <button type="button" class="pstrip-btn" data-panel="compact" aria-expanded="false" aria-controls="compactBox">Compaction <span id="compactSum" class="compact-sum zero"></span></button>
+      <button type="button" class="pstrip-btn" data-panel="wording" aria-expanded="false" aria-controls="wordingBox">Wording <span id="wordingSum" class="compact-sum zero"></span></button>
+      <button type="button" class="pstrip-btn" data-panel="sections" aria-expanded="false" aria-controls="sectionsBox">Sections <span id="sectionsSum" class="compact-sum zero"></span></button>
+      <button type="button" class="pstrip-btn" data-panel="promises" aria-expanded="false" aria-controls="promisesBox">Promises <span id="promisesSum" class="compact-sum zero"></span></button>
+      <button type="button" class="pstrip-btn" data-panel="ready" aria-expanded="false" aria-controls="readyBox">Ready to post <span id="readySum" class="compact-sum zero"></span></button>
+      <button type="button" class="pstrip-btn" data-panel="anon" aria-expanded="false" aria-controls="anonBox">Anonymity <span id="anonSum" class="compact-sum zero"></span></button>
+      <button type="button" class="pstrip-btn" data-panel="cheat" aria-expanded="false" aria-controls="cheatBox">Cheat sheet</button>
+    </div>
+    <div class="lint is-empty" id="hazardsBox">
       <div class="lint-head"><span>Hazards</span> <span id="lintCount" class="zero">0</span><button type="button" id="fixAllBtn" hidden title="Rewrite every hazard that has a mechanical fix. One Ctrl+Z undoes the whole pass.">Fix all</button></div>
       <div id="lintList"></div>
     </div>
     <details class="compact" id="compactBox">
-      <summary>Compaction <span id="compactSum" class="compact-sum zero"></span></summary>
+      <summary>Compaction</summary>
       <div class="compact-body">
         <p class="compact-note">Shorter source, the same rendering on OpenReview: every change is checked against the rendered comment and dropped if anything would differ (the last group excepted, and off until you switch it on). <b>Copy compact</b> copies the short form; the editor keeps your text. Notification e-mails show the Markdown rendered but formulas as LaTeX source, so only the formula tricks change what a reviewer reads there.</p>
         <div id="compactList"></div>
@@ -1449,21 +1517,21 @@ window.MathJax = {
       </div>
     </details>
     <details class="compact" id="wordingBox">
-      <summary>Wording <span id="wordingSum" class="compact-sum zero"></span></summary>
+      <summary>Wording</summary>
       <div class="compact-body">
         <p class="compact-note">Shorter ways to say the same, for a draft over the limit. Advice only: nothing here changes your text, and some phrases are worth their length. Click a phrase to go to it, and again for its next use.</p>
         <div id="wordingList"></div>
       </div>
     </details>
     <details class="compact" id="sectionsBox">
-      <summary>Sections <span id="sectionsSum" class="compact-sum zero"></span></summary>
+      <summary>Sections</summary>
       <div class="compact-body">
         <p class="compact-note">The length of each part of this draft, counted like the limit. A heading starts a part, and so does a paragraph, list item or quote that opens with a label such as <b>**W1.**</b>, <b>**Q2:**</b> or <b>W3:</b>. Click a part to go to it.</p>
         <div id="sectionsList"></div>
       </div>
     </details>
     <details class="compact" id="promisesBox">
-      <summary>Promises <span id="promisesSum" class="compact-sum zero"></span></summary>
+      <summary>Promises</summary>
       <div class="compact-body">
         <p class="compact-note">Select a sentence to open it in its draft. Copy future changes as a revision checklist.</p>
         <div id="promisesList"></div>
@@ -1471,14 +1539,14 @@ window.MathJax = {
       </div>
     </details>
     <details class="compact" id="readyBox">
-      <summary>Ready to post <span id="readySum" class="compact-sum zero"></span></summary>
+      <summary>Ready to post</summary>
       <div class="compact-body">
         <p class="compact-note">Counts the analyzer’s cards and placeholders for each draft of this paper. MathJax’s own errors show when a draft is open.</p>
         <div id="readyList"></div>
       </div>
     </details>
     <details class="compact" id="anonBox">
-      <summary>Anonymity <span id="anonSum" class="compact-sum zero"></span></summary>
+      <summary>Anonymity</summary>
       <div class="compact-body">
         <p class="compact-note">Words that would name you, one per line: your names, e-mail addresses, institution, lab, project and GitHub names. Each one found in a draft gets a card. Prefer full names: a surname alone also matches other people’s citations. Kept in this browser only, never in a draft, an export or a copy.</p>
         <p class="compact-note" id="anonNote" hidden>This browser cannot store the list, so it lasts until you leave the page.</p>
@@ -8597,6 +8665,9 @@ var preview = document.getElementById('preview');
 var scroller = document.getElementById('scroller');
 var lintList = document.getElementById('lintList');
 var lintCount = document.getElementById('lintCount');
+var hazardsBox = document.getElementById('hazardsBox');
+var hazardsBtnCount = document.getElementById('hazardsBtnCount');
+var panelStrip = document.getElementById('panelStrip');
 var fixAllBtn = document.getElementById('fixAllBtn');
 var charStat = document.getElementById('charStat');
 var charChip = document.getElementById('charChip');
@@ -8766,11 +8837,6 @@ function applyPrefs() {
   themeBtn.textContent = prefs.theme === 'dark' ? 'Light mode' : 'Dark mode';
   syncBox.checked = !!prefs.sync;
   applyVenueLimit();
-  compactBox.open = !!prefs.compactOpen;
-  wordingBox.open = !!prefs.wordingOpen;
-  sectionsBox.open = !!prefs.sectionsOpen;
-  promisesBox.open = !!prefs.promisesOpen;
-  anonBox.open = !!prefs.anonOpen;
   spellBox.checked = !!prefs.spellcheck;
   ta.spellcheck = !!prefs.spellcheck;
   refreshFind(); /* the editor's font size moves the text under find's boxes */
@@ -9677,6 +9743,7 @@ function renderSections(text, total) {
   if (r) r.sections.forEach(function (s) { s.start += lead; s.end += lead; });
   sectionsShown = text;
   sectionsSum.textContent = r ? r.sections.length + ' parts' : '';
+  sectionsSum.classList.toggle('zero', !r);
   if (!r) {
     sectionsList.innerHTML = '<div class="lint-empty">No parts yet: start them with headings (<code>## Reviewer aBcD</code>) or labels (<code>**W1.**</code>).</div>';
     return;
@@ -9792,7 +9859,7 @@ function renderPromises() {
   var checklist = promiseChecklist(groups);
   if (!html) html = '<div class="lint-empty">No promises found in these drafts.</div>';
   if (promisesHtml !== html) { setListHtml(promisesList, html); promisesHtml = html; }
-  promisesSum.textContent = count + (count === 1 ? ' promise' : ' promises');
+  promisesSum.textContent = count ? count + (count === 1 ? ' promise' : ' promises') : '';
   promisesSum.classList.toggle('zero', !count);
   copyPromises.disabled = !checklist.length;
   return checklist;
@@ -9962,6 +10029,9 @@ function renderIssues() {
   hazStat.className = n === 0 ? 'good' : (hasErr ? 'err' : 'bad');
   lintCount.textContent = String(n);
   lintCount.classList.toggle('zero', n === 0);
+  hazardsBtnCount.textContent = String(n);
+  hazardsBtnCount.className = 'pstrip-sum ' + (n === 0 ? 'good' : (hasErr ? 'err' : 'bad'));
+  hazardsBox.classList.toggle('is-empty', n === 0);
 
   /* lint cards */
   if (n === 0) {
@@ -12146,7 +12216,7 @@ function updateCompaction() {
   copyBtn.classList.toggle('primary', saved <= 0);
   copyCompactBtn.disabled = !r;
   applyCompactBtn.disabled = !r || r.text === ta.value;
-  compactSum.textContent = !r ? 'unavailable' : saved > 0 ? '−' + fmt(saved) + ' characters' : 'nothing to save';
+  compactSum.textContent = !r ? 'unavailable' : saved > 0 ? '−' + fmt(saved) : '';
   compactSum.classList.toggle('zero', saved <= 0);
   compactFoot.textContent = r && !r.complete ? 'Stopped early on this long draft: the result is safe, but could be shorter. Copy compact and Apply to source try harder.'
     : limit > 0 && after > limit ? 'Still over the limit: Split into comments cuts it into parts.' : '';
@@ -12171,14 +12241,90 @@ compactList.addEventListener('change', function (e) {
   updateCompaction();
 });
 
+/* ---- panel strip: one panel open at a time, stored in its own key ----
+   Stored in localStorage under PANEL_KEY rather than prefs, which every window
+   writes whole (see AGENTS.md "Ready's open state has its own key"). Legacy
+   READY_OPEN_KEY and prefs.*Open are read only for first-load migration and
+   are no longer written so older windows keep their own state. */
+var PANEL_KEY = 'rebuttal-bench-panel';
+var READY_OPEN_KEY = 'rebuttal-bench-ready-open';
+var PANEL_IDS = ['hazards', 'compact', 'wording', 'sections', 'promises', 'ready', 'anon', 'cheat'];
+var panelBoxes = {
+  hazards: hazardsBox,
+  compact: compactBox,
+  wording: wordingBox,
+  sections: sectionsBox,
+  promises: promisesBox,
+  ready: readyBox,
+  anon: anonBox,
+  cheat: cheatBox
+};
+var activePanel = 'hazards';
+var panelTouched = false;
+
+function validPanel(v) {
+  return v === 'none' || PANEL_IDS.indexOf(v) >= 0;
+}
+
+function initialPanel(p) {
+  var stored = fallbackGet(PANEL_KEY);
+  if (validPanel(stored)) return stored;
+  if (fallbackGet(READY_OPEN_KEY) === '1') return 'ready';
+  if (p) {
+    if (p.compactOpen) return 'compact';
+    if (p.wordingOpen) return 'wording';
+    if (p.sectionsOpen) return 'sections';
+    if (p.promisesOpen) return 'promises';
+    if (p.anonOpen) return 'anon';
+  }
+  return 'hazards';
+}
+
+function setOpenPanel(id, persist) {
+  if (!validPanel(id)) id = 'hazards';
+  activePanel = id;
+  hazardsBox.hidden = id !== 'hazards';
+  PANEL_IDS.forEach(function (k) {
+    if (k === 'hazards') return;
+    var box = panelBoxes[k];
+    if (box.open !== (k === id)) box.open = (k === id);
+  });
+  Array.prototype.forEach.call(panelStrip.querySelectorAll('.pstrip-btn'), function (btn) {
+    var on = btn.getAttribute('data-panel') === id;
+    btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+  });
+  if (id === 'ready') renderReady();
+  else { readySum.textContent = ''; readySum.classList.add('zero'); }
+  if (id === 'anon') themeAnonBox();
+  if (persist) {
+    panelTouched = true;
+    if (fallbackGet(PANEL_KEY) !== id) fallbackSet(PANEL_KEY, id);
+  }
+  if (findBar && !findBar.hidden) refreshFind();
+}
+
+function onPanelToggle(id, isOpen) {
+  if (isOpen) {
+    if (activePanel !== id) setOpenPanel(id, true);
+  } else {
+    if (activePanel === id) setOpenPanel('none', true);
+  }
+}
+
+panelStrip.addEventListener('click', function (e) {
+  var btn = e.target.closest('.pstrip-btn');
+  if (!btn) return;
+  var id = btn.getAttribute('data-panel');
+  if (!id) return;
+  setOpenPanel(activePanel === id ? 'none' : id, true);
+});
+
 compactBox.addEventListener('toggle', function () {
-  prefs.compactOpen = compactBox.open;
-  savePrefs();
+  onPanelToggle('compact', compactBox.open);
 });
 
 wordingBox.addEventListener('toggle', function () {
-  prefs.wordingOpen = wordingBox.open;
-  savePrefs();
+  onPanelToggle('wording', wordingBox.open);
 });
 wordingList.addEventListener('click', function (e) {
   var row = e.target.closest('[data-hint]');
@@ -12194,8 +12340,7 @@ wordingList.addEventListener('click', function (e) {
   revealOffset(next.start);
 });
 sectionsBox.addEventListener('toggle', function () {
-  prefs.sectionsOpen = sectionsBox.open;
-  savePrefs();
+  onPanelToggle('sections', sectionsBox.open);
 });
 sectionsList.addEventListener('click', function (e) {
   var row = e.target.closest('.section');
@@ -12208,8 +12353,7 @@ sectionsList.addEventListener('click', function (e) {
 });
 
 promisesBox.addEventListener('toggle', function () {
-  prefs.promisesOpen = promisesBox.open;
-  savePrefs();
+  onPanelToggle('promises', promisesBox.open);
 });
 promisesList.addEventListener('click', function (e) {
   var button = e.target.closest('[data-promise]');
@@ -12238,16 +12382,8 @@ copyPromises.addEventListener('click', function () {
   if (lines.length) copyText(lines.join('\n'), 'Copied the revision checklist', copyPromises);
 });
 
-/* The panel's open state has a key of its own, in this browser only. In the
-   preferences object, which every window writes whole, opening the panel
-   wrote this window's old copy of every other setting over what another
-   window had saved, such as its limit (Codex review of 3.14; a merge of the
-   two copies, tried next, mixed up venues and limits). */
-var READY_OPEN_KEY = 'rebuttal-bench-ready-open';
-readyBox.open = fallbackGet(READY_OPEN_KEY) === '1';
 readyBox.addEventListener('toggle', function () {
-  var open = readyBox.open ? '1' : '0';
-  if (fallbackGet(READY_OPEN_KEY) !== open) fallbackSet(READY_OPEN_KEY, open);
+  onPanelToggle('ready', readyBox.open);
   if (readyBox.open) renderReady();
   else { readySum.textContent = ''; readySum.classList.add('zero'); }
 });
@@ -12259,9 +12395,11 @@ readyList.addEventListener('click', function (e) {
 });
 
 anonBox.addEventListener('toggle', function () {
-  prefs.anonOpen = anonBox.open;
-  if (!prefsRestored) prefsTouched.anonOpen = true;
-  savePrefs();
+  onPanelToggle('anon', anonBox.open);
+  if (anonBox.open) themeAnonBox();
+});
+cheatBox.addEventListener('toggle', function () {
+  onPanelToggle('cheat', cheatBox.open);
 });
 function themeAnonBox() {
   if (!anonTerms) return;
@@ -13558,8 +13696,25 @@ document.addEventListener('keydown', function (e) {
 });
 helpCheatBtn.addEventListener('click', function () {
   closePopover(false);
-  cheatBox.open = true;
+  setOpenPanel('cheat', true);
 });
+
+/* In the stacked layout (<= 920 px), match the source pane to the viewport
+   minus header and stats bar so the first screen shows the whole source pane
+   with no outer scrollbar of its own. */
+var headerEl = document.querySelector('header');
+var statsEl = document.querySelector('.statsbar');
+function syncStackedHeight() {
+  var h = headerEl.getBoundingClientRect().height + statsEl.getBoundingClientRect().height;
+  document.documentElement.style.setProperty('--source-pane-h', 'max(280px, calc(100vh - ' + Math.ceil(h) + 'px))');
+}
+syncStackedHeight();
+window.addEventListener('resize', syncStackedHeight);
+if (typeof ResizeObserver === 'function') {
+  var chromeObs = new ResizeObserver(syncStackedHeight);
+  chromeObs.observe(headerEl);
+  chromeObs.observe(statsEl);
+}
 
 /* Both go through setSourceText so the browser's undo stack can bring the
    previous draft back even after the autosave has been overwritten. */
@@ -13756,13 +13911,23 @@ document.getElementById('dismissPaste').addEventListener('click', function () {
 
 /* ---- boot ---- */
 applyPrefs();
+(function restoreInitialPanel() {
+  var bootPrefs = null;
+  try {
+    var rawBootPrefs = fallbackGet(PREFS_KEY);
+    if (rawBootPrefs) bootPrefs = JSON.parse(rawBootPrefs);
+  } catch (e) {}
+  setOpenPanel(initialPanel(bootPrefs), false);
+})();
 storeGet(PREFS_KEY).then(function (v) {
   /* A stored value applies unless the user has changed that setting since
      the page opened. */
   function restore(key, value) { if (!prefsTouched[key]) prefs[key] = value; }
+  var storedPrefs = null;
   if (v) {
     try {
       var p = JSON.parse(v);
+      storedPrefs = p;
       if (p.theme === 'dark' || p.theme === 'light') restore('theme', p.theme);
       if (p.fsEditor >= FS_RANGES.fsEditor[0] && p.fsEditor <= FS_RANGES.fsEditor[1]) restore('fsEditor', p.fsEditor);
       /* Older drafts stored a preview font size in px; 12px was OpenReview's
@@ -13804,6 +13969,7 @@ storeGet(PREFS_KEY).then(function (v) {
   /* What was written while waiting lacked the stored values; write the merge. */
   if (Object.keys(prefsTouched).length) savePrefs();
   applyPrefs();
+  if (!panelTouched && !validPanel(fallbackGet(PANEL_KEY))) setOpenPanel(initialPanel(storedPrefs), false);
   if (draftReady) updateAll();
   localMeta = fallbackGet(DRAFTS_KEY); /* before loading refreshes the local copy */
   return loadDraft(DRAFTS_KEY);
