@@ -83,8 +83,9 @@ leave the browser: they autosave on this device only.
   asked for, sent to the AC in an Official Comment, excepted), AAAI-26 (2,500 for all reviews)
   no URLs, ACL Rolling Review (5,000 per response) no external links, ICML 2027 (5,000 per
   round) no non-anonymized or shortened URLs; ICLR 2027 wants code in anonymous repositories
-  and demos on hosts that do not track visitors. ICLR states
-  no number, so the limit you typed last applies there. Two more presets follow OpenReview's
+  and demos on hosts that do not track visitors; AISTATS 2027 (5,000 per review, and 2,500 for
+  the answer to the preliminary meta-review) no external links; KDD 2027 no hyperlinks at all.
+  ICLR and KDD state no number, so the limit you typed last applies there. Two more presets follow OpenReview's
   default forms (5,000 per comment, 2,500 per rebuttal) for workshops and smaller venues. The
   rule shows beside the counter (*your limit* when the number is yours, not the venue's); hover
   for its official sources and the date it was checked, click to open it. Rules change every

@@ -47,6 +47,18 @@ test('NeurIPS and AAAI: every link is an error, ARR: every external one; a label
   assert.deepEqual(hazards('As in [our reply](/forum?id=abc&noteId=def).', 'neurips'), ['warn Links are not allowed at NeurIPS']);
 });
 
+test('KDD: every link is an error, an anonymized one too; AISTATS: external links, not one into the forum', () => {
+  assert.deepEqual(hazards('Code: https://anonymous.4open.science/r/method-1234 and [logs](https://example.org/logs).', 'kdd'),
+    ['err Links are not allowed at KDD', 'err Links are not allowed at KDD']);
+  assert.deepEqual(hazards('As in [our reply](/forum?id=abc&noteId=def).', 'kdd'), ['warn Links are not allowed at KDD']);
+  assert.deepEqual(hazards('See [the figure](https://example.org/fig.png).', 'aistats'), ['err External links are not allowed at AISTATS']);
+  assert.deepEqual(hazards('As in [our reply](/forum?id=abc&noteId=def).', 'aistats'), []);
+  // No number for KDD: the author's own limit applies, as at ICLR.
+  assert.equal(A.venueById('kdd').limit, null);
+  assert.equal(A.venueById('aistats').limit, 5000);
+  for (const id of ['kdd', 'aistats']) assert.match(A.venueById(id).parts, /split may not be accepted/, id);
+});
+
 test('ICML: shortened URLs are errors, identifying links warnings, others fine', () => {
   assert.deepEqual(hazards('https://bit.ly/3abc', 'icml'), ['err Shortened URL']);
   assert.deepEqual(hazards('[repo](https://github.com/alice/method)', 'icml'), ['warn This link may reveal who the authors are']);
@@ -96,5 +108,5 @@ test('every venue preset names its rule, the year of its rules and an official s
     assert.ok(v.limit === null ? v.unit === null : typeof v.unit === 'string' && v.unit.length > 2, v.id);
   }
   // The ids are stored in the preferences: renaming one would forget a choice.
-  for (const id of ['neurips', 'icml', 'aaai', 'arr', 'iclr']) assert.ok(A.venueById(id), id);
+  for (const id of ['neurips', 'icml', 'aaai', 'arr', 'iclr', 'aistats', 'kdd']) assert.ok(A.venueById(id), id);
 });

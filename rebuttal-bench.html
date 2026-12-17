@@ -2327,7 +2327,7 @@ function texContextAt(src, a, i) {
    limit counts. Rules change every year, so each preset names its source
    (`also`: pages the rule draws on as well) and the page shows when it was
    checked. */
-var VENUES_CHECKED = '2026-11-27';
+var VENUES_CHECKED = '2026-12-17';
 var VENUES = [
   { id: 'neurips', name: 'NeurIPS', label: 'NeurIPS 2026', limit: 10000, unit: 'per review',
     links: 'none', linksBrief: 'no links (code for the AC excepted)',
@@ -2353,8 +2353,19 @@ var VENUES = [
     parts: 'ARR allows one response per review (plus one general response): a split may not be accepted.' },
   { id: 'iclr', name: 'ICLR', label: 'ICLR 2027', limit: null, unit: null,
     links: 'anon', linksBrief: 'anonymous links only',
-    rule: 'the author guide mentions a limit per comment but no number (read it off the counter under the OpenReview comment box) and no limit on the number of comments; code goes to an anonymous repository, and a demo’s host must not track visitors',
+    rule: 'the author guide mentions a word limit for each comment but gives no number (the counter under the OpenReview comment box shows the field’s limit) and no limit on the number of comments; code goes to an anonymous repository, and a demo’s host must not track visitors',
     source: 'https://iclr.cc/Conferences/2027/AuthorGuidelines' },
+  { id: 'aistats', name: 'AISTATS', label: 'AISTATS 2027', limit: 5000, unit: 'per review',
+    links: 'external', linksBrief: 'no external links',
+    rule: 'one response per review, 5,000 characters each, and one extra answer of 2,500 characters to the preliminary meta-review (set the limit to 2,500 for that draft); no links to external content, not even to a figure; the AI-generated review is answered like the others (2027 rebuttal guidelines)',
+    source: 'https://virtual.aistats.org/Conferences/2027/RebuttalGuidelines',
+    parts: 'AISTATS allows a single response per review (plus one answer to the preliminary meta-review): a split may not be accepted.' },
+  { id: 'kdd', name: 'KDD', label: 'KDD 2027', limit: null, unit: null,
+    links: 'none', linksBrief: 'no hyperlinks',
+    rule: 'a response to each review (in the Datasets and Benchmarks track’s second cycle, one response per paper for all reviewers); rebuttals and discussions do not allow hyperlinks; the calls give no length (the counter under the OpenReview box shows the field’s limit) (2027 calls for papers)',
+    source: 'https://kdd2027.kdd.org/research-track-call-for-papers/',
+    also: ['https://kdd2027.kdd.org/datasets-and-benchmarks-track-call-for-papers/'],
+    parts: 'KDD allows a response to each review (one per paper in the Datasets and Benchmarks track’s second cycle): a split may not be accepted.' },
   { id: 'or-comment', name: 'OpenReview default comment', label: 'OpenReview default', limit: 5000, unit: 'per comment',
     links: 'any', linksBrief: '',
     rule: 'OpenReview’s default comment form allows 5,000 characters; a venue can change it, so check the counter under the comment box',
