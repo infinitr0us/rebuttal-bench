@@ -1353,7 +1353,8 @@ try {
     const group = (name) => [...promisesList.querySelectorAll('section')].find(s => s.getAttribute('aria-label') === name);
     const kinds = (name) => [...group(name).querySelectorAll('.gain')].map(s => s.textContent).join(',');
     const shown = kinds('Reviewer Ab12') === 'will,done' && kinds('Reviewer Cd34') === 'will' &&
-      /Not checked/i.test(group('Unread response').textContent) && promisesSum.textContent === '3 promises' && prefs.promisesOpen;
+      /Not checked/i.test(group('Unread response').textContent) && promisesSum.textContent === '3 promises' &&
+      promisesBox.open === true && localStorage.getItem(PANEL_KEY) === 'promises';
     const selected = () => ta.value.slice(ta.selectionStart, ta.selectionEnd);
     group('Reviewer Ab12').querySelector('[data-promise="1"]').click();
     const switched = draftMeta.active === ab && selected() === done && document.activeElement === ta;
@@ -1889,17 +1890,23 @@ try {
 
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 640, deviceScaleFactor: 1, mobile: false }, sessionId);
   await check('in a short window the hazards and Fix all stay in view, and an open panel shows its content', `
-    const was = ta.value;
-    setSourceText(EXAMPLE, 0); updateAll(); await wait(100);
+    const was = ta.value, wasPanel = activePanel;
+    setSourceText(EXAMPLE, 0); updateAll();
+    if (activePanel !== 'hazards') panelStrip.querySelector('[data-panel="hazards"]').click();
+    await wait(100);
     const lint = document.querySelector('.lint').getBoundingClientRect();
+    const head = document.querySelector('.lint-head').getBoundingClientRect();
     const fb = fixAllBtn.getBoundingClientRect();
     const hit = document.elementFromPoint(fb.left + fb.width / 2, fb.top + fb.height / 2);
-    compactBox.open = true; await wait(100);
+    const card = document.querySelector('#lintList .issue').getBoundingClientRect();
+    const cardShown = card.height > 20 && card.top >= head.bottom - 1 && card.top < lint.bottom - 12;
+    panelStrip.querySelector('[data-panel="compact"]').click(); await wait(100);
     const body = compactBox.querySelector('.compact-body').getBoundingClientRect(), box = compactBox.getBoundingClientRect();
     const shown = Math.min(body.bottom, box.bottom) - body.top;
-    compactBox.open = false;
+    setOpenPanel(wasPanel, true);
     setSourceText(was, 0); saveDraftNow(); updateAll();
-    return lint.height >= 60 && hit === fixAllBtn && shown >= 40 || { lint: lint.height, hit: hit && hit.outerHTML.slice(0, 60), shown };`);
+    return lint.height >= 60 && hit === fixAllBtn && cardShown && shown >= 40 ||
+      { lint: lint.height, head: head.height, hit: hit && hit.outerHTML.slice(0, 60), cardShown, shown };`);
   await send('Emulation.clearDeviceMetricsOverride', {}, sessionId);
 
   await check('Replace all that changes nothing says so and offers no undo', `
@@ -2164,13 +2171,13 @@ try {
       return rec;
     });
     switchDraft(a1); await wait(50);
-    readyBox.querySelector('summary').click(); await wait(50);
+    panelStrip.querySelector('[data-panel="ready"]').click(); await wait(50);
     const rows = [...readyList.querySelectorAll('[data-draft]')];
     const ids = rows.map((r) => r.getAttribute('data-draft'));
     const r1Ok = rows[0] && rows[0].getAttribute('data-ready') === '1' && /1 to do/.test(rows[0].textContent);
     const r2Ok = rows[1] && rows[1].getAttribute('data-ready') === '0' && /1 placeholder/.test(rows[1].textContent);
     const scoped = ids.length === 2 && ids[0] === a1 && ids[1] === a2 && !ids.includes(b1);
-    const sumOk = readySum.textContent === '1 of 2 ready' && readyBox.open === true && localStorage.getItem(READY_OPEN_KEY) === '1';
+    const sumOk = readySum.textContent === '1 of 2 ready' && readyBox.open === true && localStorage.getItem(PANEL_KEY) === 'ready';
     const prefsBefore = localStorage.getItem(PREFS_KEY);
     const papersBefore = localStorage.getItem(PAPERS_KEY);
     const bodiesBefore = [a1, a2, b1].map((id) => localStorage.getItem(keyOfDraft(id)));
@@ -2192,7 +2199,7 @@ try {
     const a2 = draftMeta.list.find((d) => d.name === 'Ready R2').id;
     const b1 = draftMeta.list.find((d) => d.name === 'Other R1').id;
     const home = draftMeta.list.find((d) => d.id !== a1 && d.id !== a2 && d.id !== b1).id;
-    const reloadedOpen = readyBox.open === true && localStorage.getItem(READY_OPEN_KEY) === '1' && !('readyOpen' in prefs) &&
+    const reloadedOpen = readyBox.open === true && localStorage.getItem(PANEL_KEY) === 'ready' && !('readyOpen' in prefs) &&
       readySum.textContent === '1 of 2 ready' && readyList.querySelectorAll('[data-draft]').length === 2;
     switchDraft(a1); await wait(50);
     const prefs0 = localStorage.getItem(PREFS_KEY);
@@ -2230,7 +2237,7 @@ try {
     const replacedOpenOnly = ta.value.indexOf('pin') >= 0 && ta.value.indexOf('needle') < 0 &&
       knownDraftText(a1).indexOf('needle') >= 0 && knownDraftText(b1).indexOf('needle') >= 0;
     findInput.value = ''; replaceInput.value = ''; findAll.checked = false; closeFind();
-    readyBox.querySelector('summary').click(); await wait(30);
+    panelStrip.querySelector('[data-panel="ready"]').click(); await wait(30);
     switchDraft(home); window.confirm = () => true;
     [a1, a2, b1].forEach(deleteDraft); await wait(50);
     return reloadedOpen && defaultOff && scopedFind && listShown && unchangedBeforeClick && selectedA2 && unchangedAfterClick && replacedOpenOnly ||
@@ -2240,18 +2247,22 @@ try {
      preferences object, which every window writes whole, so opening it here
      undid a limit (or a view) another window had saved. It has its own key. */
   await check('opening and closing Ready to post writes no preference, only its own key', `
-    const open0 = readyBox.open;
+    const open0 = readyBox.open, legacy0 = localStorage.getItem(READY_OPEN_KEY);
     /* Another window saves a limit, the Review view and an open Promises panel. */
     const theirs = JSON.stringify(Object.assign(JSON.parse(localStorage.getItem(PREFS_KEY)),
       { limit: 4321, ownLimit: 4321, view: 'review', promisesOpen: true }));
     localStorage.setItem(PREFS_KEY, theirs);
-    readyBox.querySelector('summary').click(); await wait(50);
-    const afterOpen = localStorage.getItem(PREFS_KEY) === theirs && localStorage.getItem(READY_OPEN_KEY) === (open0 ? '0' : '1');
-    readyBox.querySelector('summary').click(); await wait(50);
-    const afterClose = localStorage.getItem(PREFS_KEY) === theirs && localStorage.getItem(READY_OPEN_KEY) === (open0 ? '1' : '0');
+    panelStrip.querySelector('[data-panel="ready"]').click(); await wait(50);
+    const afterOpen = localStorage.getItem(PREFS_KEY) === theirs &&
+      localStorage.getItem(PANEL_KEY) === (open0 ? 'none' : 'ready') &&
+      localStorage.getItem(READY_OPEN_KEY) === legacy0;
+    panelStrip.querySelector('[data-panel="ready"]').click(); await wait(50);
+    const afterClose = localStorage.getItem(PREFS_KEY) === theirs &&
+      localStorage.getItem(PANEL_KEY) === (open0 ? 'ready' : 'none') &&
+      localStorage.getItem(READY_OPEN_KEY) === legacy0;
     /* Back to this window's own preferences for the checks that follow. */
     savePrefs();
-    return afterOpen && afterClose || { afterOpen, afterClose, prefsNow: localStorage.getItem(PREFS_KEY) };`);
+    return afterOpen && afterClose || { afterOpen, afterClose, panel: localStorage.getItem(PANEL_KEY), prefsNow: localStorage.getItem(PREFS_KEY) };`);
 
   /* Recheck of 3.14: an empty editor after a read that failed is no text of
      the author's, and a closed draft that holds the startup example shows the
@@ -2273,13 +2284,13 @@ try {
     localStorage.removeItem(keyOfDraft(d1)); delete bodyKnown[d1];
     ta.value = ''; savedText = '';
     const wasOpen = readyBox.open;
-    if (!wasOpen) { readyBox.querySelector('summary').click(); await wait(50); }
+    if (!wasOpen) { panelStrip.querySelector('[data-panel="ready"]').click(); await wait(50); }
     renderReady();
     const row = (id) => readyList.querySelector('[data-draft="' + id + '"]');
     const unknownOk = !!row(d1) && /not loaded/.test(row(d1).textContent) && row(d1).getAttribute('data-ready') === '0';
     const exampleOk = !!row(d2) && row(d2).getAttribute('data-ready') === '0' &&
       row(d2).textContent.indexOf(fmt(EXAMPLE.trim().length)) >= 0;
-    if (!wasOpen) { readyBox.querySelector('summary').click(); await wait(30); }
+    if (!wasOpen) { panelStrip.querySelector('[data-panel="ready"]').click(); await wait(30); }
     switchDraft(home); window.confirm = () => true;
     [d1, d2].forEach(deleteDraft); await wait(50);
     return unknownOk && exampleOk || { unknownOk, exampleOk, d1: row(d1) && row(d1).textContent, d2: row(d2) && row(d2).textContent };`);
@@ -2298,8 +2309,7 @@ try {
       return setPaperEntry(rec, 'member', d2, pa, now);
     });
     switchDraft(d1); await wait(50);
-    readyBox.querySelector('summary').click(); await wait(50);
-    if (!promisesBox.open) { promisesBox.querySelector('summary').click(); await wait(30); }
+    if (!readyBox.open) { panelStrip.querySelector('[data-panel="ready"]').click(); await wait(50); }
     /* Another window saves a newer text of the open draft. */
     const key1 = keyOfDraft(d1), newer = 'Our result is final.';
     localStorage.setItem(key1, newer);
@@ -2308,6 +2318,7 @@ try {
     const row = readyList.querySelector('[data-draft="' + d1 + '"]');
     const readyOk = ta.value.indexOf('TBD') >= 0 && !!row && row.getAttribute('data-ready') === '0' &&
       /1 placeholder/.test(row.textContent) && row.textContent.indexOf(String(ta.value.trim().length)) >= 0;
+    panelStrip.querySelector('[data-panel="promises"]').click(); await wait(30);
     const promisesOk = /We will add the table/.test(promisesList.textContent);
     openFind(false); if (!findAll.checked) findAll.click();
     findInput.value = 'TBD'; findInput.dispatchEvent(new Event('input')); await wait(50);
@@ -2324,7 +2335,7 @@ try {
     const a = document.activeElement;
     const focusOk = rebuilt && !!a && a.classList.contains('findres-snip') && a.getAttribute('data-draft') === d1;
     findInput.value = ''; findAll.checked = false; closeFind();
-    readyBox.querySelector('summary').click(); await wait(30);
+    panelStrip.querySelector('[data-panel="promises"]').click(); await wait(30);
     switchDraft(home); window.confirm = () => true;
     [d1, d2].forEach(deleteDraft); await wait(50);
     return readyOk && promisesOk && findOk && focusOk ||
@@ -2602,7 +2613,7 @@ try {
     switchDraft(r1); await wait(40);
     writePosted(r1, [{ at: 1000, text: 'We will release our code. We will add Table 4.' }]);
     setSourceText('We will release our code. We will report per-site results.', 0); updateAll(); saveDraftNow(); await wait(40);
-    if (!promisesBox.open) { promisesBox.querySelector('summary').click(); await wait(30); }
+    if (!promisesBox.open) { panelStrip.querySelector('[data-panel="promises"]').click(); await wait(30); }
     renderPromises();
     const sec1 = [...promisesList.querySelectorAll('section')].find((s) => s.getAttribute('aria-label') === 'R1');
     const curRows = sec1 ? [...sec1.querySelectorAll('[data-promise]')].map((b) => b.textContent) : [];
@@ -2630,7 +2641,7 @@ try {
     earlierAgain.click(); await wait(50);
     const cmpOpened = draftMeta.active === r1 && !historyDialog.hidden && !compareView.hidden && compareSource.value === 'posted-0';
     closeHistory();
-    if (!wasOpen && promisesBox.open) { promisesBox.querySelector('summary').click(); await wait(20); }
+    if (!wasOpen && promisesBox.open) { panelStrip.querySelector('[data-panel="promises"]').click(); await wait(20); }
     window.confirm = () => true;
     switchDraft(home); deleteDraft(r1); deleteDraft(r2); await wait(40);
     return rowsOk && checklistOk && cmpOpened || { rowsOk, checklistOk, cmpOpened, curRows, copied };`);
@@ -2648,7 +2659,7 @@ try {
     });
     writePosted(a, [{ at: 1000, text: 'Clean answer A.' }]);
     switchDraft(a); await wait(40);
-    if (!readyBox.open) { readyBox.querySelector('summary').click(); await wait(40); }
+    if (!readyBox.open) { panelStrip.querySelector('[data-panel="ready"]').click(); await wait(40); }
     renderReady();
     const rowA1 = readyList.querySelector('[data-draft="' + a + '"]');
     const rowB1 = readyList.querySelector('[data-draft="' + b + '"]');
@@ -2659,7 +2670,7 @@ try {
     const rowA2 = readyList.querySelector('[data-draft="' + a + '"]');
     const changedStateOk = !!rowA2 && rowA2.getAttribute('data-ready') === '1' &&
       /changed since posted/.test(rowA2.textContent) && readySum.textContent === '2 of 2 ready';
-    if (!wasOpen && readyBox.open) { readyBox.querySelector('summary').click(); await wait(20); }
+    if (!wasOpen && readyBox.open) { panelStrip.querySelector('[data-panel="ready"]').click(); await wait(20); }
     window.confirm = () => true;
     switchDraft(home); deleteDraft(a); deleteDraft(b); await wait(40);
     return postedStateOk && changedStateOk ||
@@ -2765,12 +2776,11 @@ try {
   /* 10. Byte for byte: draft list, draft texts, prefs, reviews and papers record unchanged
      by posted dialog, marking, replacing, removing, Compare, Promises, Ready and reminder. */
   await check('Posted dialog, marking, replacing, removing, Compare, Promises, Ready and reminder keep drafts, prefs, reviews and papers byte for byte', `
-    const home = draftMeta.active, wasP = promisesBox.open, wasR = readyBox.open;
+    const home = draftMeta.active, wasPanel = activePanel;
     const id = createDraft('Byte Check', 'We will release our code.');
     saveDraftMeta(); switchDraft(id); await wait(50);
     fallbackSet(reviewKey(id), 'Weaknesses:\\n1. Missing code.'); loadReviewBox(id); await wait(60);
-    if (!promisesBox.open) { promisesBox.querySelector('summary').click(); await wait(30); }
-    if (!readyBox.open) { readyBox.querySelector('summary').click(); await wait(30); }
+    if (!readyBox.open) { panelStrip.querySelector('[data-panel="ready"]').click(); await wait(30); }
     const snap = () => ({
       list: localStorage.getItem(DRAFTS_KEY),
       body: localStorage.getItem(keyOfDraft(id)),
@@ -2791,15 +2801,17 @@ try {
     postedReplaceBtn.click(); await wait(30);
     postedList.querySelector('[data-posted-compare="0"]').click(); await wait(40);
     closeHistory(); await wait(20);
-    renderPromises(); renderReady();
+    panelStrip.querySelector('[data-panel="promises"]').click(); await wait(20);
+    renderPromises();
+    panelStrip.querySelector('[data-panel="ready"]').click(); await wait(20);
+    renderReady();
     draftTools.querySelector('[data-act="posted"]').click(); await wait(50);
     window.confirm = () => true;
     postedList.querySelector('[data-posted-remove="0"]').click(); await wait(30);
     closePostedDialog(); await wait(30);
     const after = snap();
     const same = Object.keys(before).every((k) => before[k] === after[k]);
-    if (!wasP && promisesBox.open) { promisesBox.querySelector('summary').click(); await wait(20); }
-    if (!wasR && readyBox.open) { readyBox.querySelector('summary').click(); await wait(20); }
+    setOpenPanel(wasPanel, true); await wait(20);
     switchDraft(home); deleteDraft(id); await wait(40);
     return same || { before, after };`);
 
@@ -3028,6 +3040,257 @@ try {
       localStorage.setItem(NOANSWER_PREFIX + spare, '{"keys":["old"]}'); pruneHistory();
       showView(${JSON.stringify(setup.view)}); readyBox.open = ${setup.ready};
       return deleted && localStorage.getItem(NOANSWER_PREFIX + spare) === null;`);
+  }
+
+  /* ---- 3.17 layout: popovers, single-open panel strip, migration and viewport line budgets ---- */
+  await check('View and Help popovers, About modal and moved controls work and keep prefs untouched on popover actions', `
+    const prefs0 = localStorage.getItem(PREFS_KEY);
+    const wasText = ta.value, wasPanel = activePanel;
+    viewBtn.click(); await wait(20);
+    const viewOpened = !viewPopover.hidden && viewBtn.getAttribute('aria-expanded') === 'true' && helpPopover.hidden;
+    helpBtn.click(); await wait(20);
+    const switchedToHelp = viewPopover.hidden && !helpPopover.hidden && helpBtn.getAttribute('aria-expanded') === 'true' &&
+      viewBtn.getAttribute('aria-expanded') === 'false';
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    const escReturnedFocus = helpPopover.hidden && helpBtn.getAttribute('aria-expanded') === 'false' && document.activeElement === helpBtn;
+    viewBtn.click(); await wait(20);
+    document.body.click(); await wait(20);
+    const outsideClosed = viewPopover.hidden && viewBtn.getAttribute('aria-expanded') === 'false';
+    helpBtn.click(); await wait(20);
+    helpCheatBtn.click(); await wait(20);
+    const cheatOpened = helpPopover.hidden && cheatBox.open && activePanel === 'cheat';
+    helpBtn.click(); await wait(20);
+    helpAboutBtn.click(); await wait(20);
+    const aboutText = aboutDialog.textContent;
+    const aboutFromHelp = !aboutDialog.hidden && helpPopover.hidden &&
+      aboutText.includes('Pipeline mirror: Marked 15.0.6') && aboutText.includes('under your reviewers');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    const aboutEscBack = aboutDialog.hidden && document.activeElement === helpBtn;
+    aboutLink.click(); await wait(20);
+    const aboutFromFooter = !aboutDialog.hidden;
+    aboutDialog.querySelector('[data-close]').click(); await wait(20);
+    const aboutFooterBack = aboutDialog.hidden && document.activeElement === aboutLink;
+    const helpLinksMatch = helpReportLink.href === reportLink.href && helpIdeaLink.href === ideaLink.href;
+    const prefsUntouchedByPopovers = localStorage.getItem(PREFS_KEY) === prefs0;
+
+    /* Every moved control works in its new home (same element, id and listeners). */
+    const fsPlus = document.querySelector('#viewPopover button[data-fs="fsEditor"][data-dir="1"]');
+    const fsMinus = document.querySelector('#viewPopover button[data-fs="fsEditor"][data-dir="-1"]');
+    const zoomPlus = document.querySelector('#viewPopover button[data-fs="zoomPreview"][data-dir="1"]');
+    const zoomMinus = document.querySelector('#viewPopover button[data-fs="zoomPreview"][data-dir="-1"]');
+    const fs0 = prefs.fsEditor, z0 = prefs.zoomPreview, sync0 = syncBox.checked, spell0 = spellBox.checked, theme0 = prefs.theme;
+    fsPlus.click(); zoomPlus.click(); syncBox.click(); spellBox.click(); themeBtn.click();
+    const movedWorked = prefs.fsEditor === fs0 + 1 && prefs.zoomPreview === z0 + 10 &&
+      syncBox.checked === !sync0 && spellBox.checked === !spell0 && ta.spellcheck === !spell0 &&
+      document.documentElement.getAttribute('data-theme') !== theme0;
+    fsMinus.click(); zoomMinus.click(); syncBox.click(); spellBox.click(); themeBtn.click();
+
+    window.confirm = () => true;
+    const clearInTools = !!draftTools.querySelector('#clearBtn') && !!draftTools.querySelector('#findBtn');
+    setSourceText('Moved controls check.', 0); updateAll(); await wait(40);
+    document.getElementById('exampleBtn').click(); await wait(100);
+    const exampleLoaded = ta.value === EXAMPLE;
+    ta.focus(); document.execCommand('undo'); await wait(100);
+    const exampleUndone = ta.value === 'Moved controls check.';
+    document.getElementById('clearBtn').click(); await wait(100);
+    const clearWorked = ta.value === '';
+    ta.focus(); document.execCommand('undo'); await wait(100);
+    const clearUndone = ta.value === 'Moved controls check.';
+    document.getElementById('findBtn').click(); await wait(30);
+    const findBtnWorked = !findBar.hidden;
+    closeFind();
+    ta.focus();
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true }));
+    const ctrlFWorked = !findBar.hidden;
+    closeFind();
+    setSourceText(wasText, 0); saveDraftNow(); updateAll();
+    setOpenPanel(wasPanel, true);
+    return viewOpened && switchedToHelp && escReturnedFocus && outsideClosed && cheatOpened &&
+      aboutFromHelp && aboutEscBack && aboutFromFooter && aboutFooterBack && helpLinksMatch &&
+      prefsUntouchedByPopovers && movedWorked && clearInTools && exampleLoaded && exampleUndone &&
+      clearWorked && clearUndone && findBtnWorked && ctrlFWorked ||
+      { viewOpened, switchedToHelp, escReturnedFocus, outsideClosed, cheatOpened, aboutFromHelp, aboutEscBack,
+        aboutFromFooter, aboutFooterBack, helpLinksMatch, prefsUntouchedByPopovers, movedWorked, clearInTools,
+        exampleLoaded, exampleUndone, clearWorked, clearUndone, findBtnWorked, ctrlFWorked };`);
+
+  await check('only one panel opens at a time, Hazards shrinks when empty, hazards do not switch away from another panel, and prefs stay byte for byte', `
+    const wasText = ta.value, prefs0 = localStorage.getItem(PREFS_KEY), legacy0 = localStorage.getItem(READY_OPEN_KEY);
+    setSourceText('Clean draft text.', 0); updateAll(); await wait(40);
+    if (activePanel !== 'hazards') panelStrip.querySelector('[data-panel="hazards"]').click();
+    await wait(40);
+    const emptyLintH = hazardsBox.getBoundingClientRect().height;
+    const emptySmall = hazardsBox.classList.contains('is-empty') && emptyLintH > 12 && emptyLintH < 55;
+    panelStrip.querySelector('[data-panel="promises"]').click(); await wait(30);
+    const onlyPromises = promisesBox.open && hazardsBox.hidden && !readyBox.open && localStorage.getItem(PANEL_KEY) === 'promises';
+    panelStrip.querySelector('[data-panel="ready"]').click(); await wait(30);
+    const readyClosedPromises = readyBox.open && !promisesBox.open && hazardsBox.hidden && localStorage.getItem(PANEL_KEY) === 'ready';
+    /* A hazard appearing while Ready is open must not switch panels, only colour the Hazards count. */
+    setSourceText('Bad $\\\\{x$ formula.', 0); updateAll(); await wait(40);
+    const stayedOnReady = readyBox.open && hazardsBox.hidden && hazardsBtnCount.textContent !== '0' &&
+      (hazardsBtnCount.classList.contains('bad') || hazardsBtnCount.classList.contains('err'));
+    panelStrip.querySelector('[data-panel="ready"]').click(); await wait(30);
+    const closedAll = !readyBox.open && hazardsBox.hidden && activePanel === 'none' && localStorage.getItem(PANEL_KEY) === 'none';
+    const prefsSame = localStorage.getItem(PREFS_KEY) === prefs0 && localStorage.getItem(READY_OPEN_KEY) === legacy0;
+    panelStrip.querySelector('[data-panel="sections"]').click(); await wait(30);
+    setSourceText(wasText, 0); saveDraftNow(); updateAll();
+    return emptySmall && onlyPromises && readyClosedPromises && stayedOnReady && closedAll && prefsSame ||
+      { emptyLintH, emptySmall, onlyPromises, readyClosedPromises, stayedOnReady, closedAll, prefsSame };`);
+  await load();
+  await check('the open panel survives a reload via rebuttal-bench-panel', `
+    return activePanel === 'sections' && sectionsBox.open === true && hazardsBox.hidden === true &&
+      localStorage.getItem(PANEL_KEY) === 'sections' || { activePanel, open: sectionsBox.open, stored: localStorage.getItem(PANEL_KEY) };`);
+
+  /* Migration from legacy READY_OPEN_KEY and prefs.compactOpen when rebuttal-bench-panel is absent. */
+  await inPage(`
+    localStorage.removeItem(PANEL_KEY);
+    localStorage.setItem(READY_OPEN_KEY, '1');
+    return true;`);
+  await load();
+  await check('missing panel key migrates from READY_OPEN_KEY to Ready to post', `
+    const ok = activePanel === 'ready' && readyBox.open === true && hazardsBox.hidden === true;
+    localStorage.removeItem(READY_OPEN_KEY);
+    localStorage.removeItem(PANEL_KEY);
+    const p = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
+    p.compactOpen = true;
+    localStorage.setItem(PREFS_KEY, JSON.stringify(p));
+    return ok || { activePanel, readyOpen: readyBox.open };`);
+  await load();
+  await check('missing panel key migrates from prefs.compactOpen when READY_OPEN_KEY is absent', `
+    const ok = activePanel === 'compact' && compactBox.open === true && !readyBox.open && hazardsBox.hidden === true;
+    localStorage.removeItem(PANEL_KEY);
+    const p = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
+    p.compactOpen = false; p.wordingOpen = false; p.sectionsOpen = false; p.promisesOpen = false; p.anonOpen = false;
+    localStorage.setItem(PREFS_KEY, JSON.stringify(p));
+    return ok || { activePanel, compactOpen: compactBox.open };`);
+  await load();
+  await check('missing panel key with no legacy open flag defaults to Hazards', `
+    return activePanel === 'hazards' && !hazardsBox.hidden && !compactBox.open && !readyBox.open ||
+      { activePanel, hidden: hazardsBox.hidden };`);
+
+  /* Viewport geometry, header rows, stacked layout and editor line counts with four drafts. */
+  {
+    const cleanFixture = readFileSync(new URL('../tests/fixtures/padded-tables.md', import.meta.url), 'utf8').trim();
+    const oneHazard = cleanFixture + '\n\nThe parameters $\\mathbf{W}_{t}$ and $\\mathbf{m}_{t}$ are updated jointly, so the cost is $O(d)$.';
+    const layoutSetup = await inPage(`
+      const home = draftMeta.active, homeText = ta.value, wasPanel = activePanel;
+      const clean = ${JSON.stringify(cleanFixture)};
+      const extras = [
+        createDraft('Reviewer aBcD', clean),
+        createDraft('Reviewer k9F2', clean),
+        createDraft('Reviewer Zx3q', clean),
+      ];
+      setSourceText(clean, 0); updateAll(); saveDraftNow();
+      setOpenPanel('hazards', true);
+      return { home, homeText, wasPanel, extras };`);
+    try {
+      const measureAt = async (w, h, text) => {
+        await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }, sessionId);
+        return inPage(`
+          setSourceText(${JSON.stringify(text)}, 0); updateAll(); renderPreview();
+          if (activePanel !== 'hazards') setOpenPanel('hazards', true);
+          syncStackedHeight();
+          await wait(120);
+          const sr = ta.getBoundingClientRect(), cs = getComputedStyle(ta);
+          const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+          const lh = parseFloat(cs.lineHeight);
+          const lines = Math.floor((sr.height - pad) / lh);
+          const hdr = document.querySelector('header').getBoundingClientRect();
+          const hItems = [...document.querySelectorAll('header .brand h1, header .controls > label, header .controls > button, header .controls > .popover-wrap > button')]
+            .filter(el => el.offsetParent !== null).map(el => Math.round(el.getBoundingClientRect().top));
+          const rows = [];
+          for (const t of hItems) if (!rows.some(r => Math.abs(r - t) <= 10)) rows.push(t);
+          const panes = document.querySelectorAll('main > .pane');
+          const srcPane = panes[0], prevPane = panes[1];
+          const srcRect = srcPane.getBoundingClientRect(), prevRect = prevPane.getBoundingClientRect();
+          return {
+            lines,
+            headerRows: rows.length,
+            headerH: Math.round(hdr.height),
+            overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+            scrollW: document.documentElement.scrollWidth,
+            clientW: document.documentElement.clientWidth,
+            srcBottom: Math.round(srcRect.bottom),
+            srcScrollOverflow: srcPane.scrollHeight > srcPane.clientHeight + 1,
+            prevH: Math.round(prevRect.height),
+            hazards: currentIssues.length,
+            tabs: document.querySelectorAll('#draftTabs [role="tab"]').length,
+          };`);
+      };
+      const failures = [];
+      for (const [w, h, minClean, minHaz, stacked] of [
+        [1366, 650, 15, 9, false],
+        [1440, 780, 20, 12, false],
+        [1920, 1420, 45, 35, false],
+        [1470, 830, 20, 13, false],
+        [1512, 860, 20, 13, false],
+        [1707, 930, 20, 13, false],
+        [735, 830, 15, 9, true],
+        [756, 860, 15, 9, true],
+        [853, 930, 15, 9, true],
+        [900, 800, 15, 9, true],
+      ]) {
+        const c = await measureAt(w, h, cleanFixture);
+        const hz = await measureAt(w, h, oneHazard);
+        if (c.lines < minClean) failures.push(`${w}x${h} clean lines ${c.lines} < ${minClean}`);
+        if (hz.lines < minHaz) failures.push(`${w}x${h} hazard lines ${hz.lines} < ${minHaz}`);
+        if (c.overflowX || hz.overflowX) failures.push(`${w}x${h} horizontal scroll (${c.scrollW}/${c.clientW})`);
+        if (!stacked && c.headerRows !== 1) failures.push(`${w}x${h} header rows ${c.headerRows} != 1`);
+        if (stacked) {
+          if (w === 735 && c.headerRows > 2) failures.push(`735x830 header rows ${c.headerRows} > 2`);
+          if (c.srcBottom > h + 1 || hz.srcBottom > h + 1) failures.push(`${w}x${h} source pane bottom ${c.srcBottom}/${hz.srcBottom} > ${h}`);
+          if (c.srcScrollOverflow || hz.srcScrollOverflow) failures.push(`${w}x${h} source pane has inner scrollbar`);
+          if (c.prevH < h - 1) failures.push(`${w}x${h} preview height ${c.prevH} < ${h}`);
+        }
+      }
+      const m1280 = await measureAt(1280, 640, cleanFixture);
+      if (m1280.headerRows !== 1) failures.push(`1280x640 header rows ${m1280.headerRows} != 1`);
+      if (m1280.overflowX) failures.push(`1280x640 horizontal scroll (${m1280.scrollW}/${m1280.clientW})`);
+      results.push([failures.length === 0,
+        '3.17 layout meets editor line budgets, single-row header at >=1280px, full-screen stacked source pane and zero horizontal scroll',
+        failures.join('; ')]);
+
+      /* Sync scroll moves the preview, stacked and side by side, and does nothing
+         when switched off. A stacked preview grown to its content once left it no
+         range to move (codex-review-317). Only the checkbox's state is touched,
+         without a change event, so no preference is written. */
+      const longText = cleanFixture + '\n\n' + cleanFixture.replace(/## Reviewer /g, '## Follow-up ');
+      const syncFailures = [];
+      for (const [w, h] of [[735, 830], [853, 930], [1470, 830]]) {
+        await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }, sessionId);
+        const s = await inPage(`
+          const was = syncBox.checked;
+          setSourceText(${JSON.stringify(longText)}, 0); updateAll(); renderPreview();
+          syncStackedHeight();
+          await wait(1500);
+          const run = async (on) => {
+            syncBox.checked = on;
+            ta.scrollTop = 0; await wait(80);
+            scroller.scrollTop = 0; await wait(80);
+            ta.scrollTop = ta.scrollHeight; await wait(250);
+            return scroller.scrollTop;
+          };
+          const range = scroller.scrollHeight - scroller.clientHeight;
+          const onTop = await run(true), offTop = await run(false);
+          syncBox.checked = was;
+          return { range, taRange: ta.scrollHeight - ta.clientHeight, onTop, offTop };`);
+        if (!(s.taRange > 0)) syncFailures.push(`${w}x${h} editor does not scroll (${s.taRange})`);
+        if (!(s.range > 0)) syncFailures.push(`${w}x${h} preview has no scroll range (${s.range})`);
+        if (!(s.onTop > s.range * 0.8)) syncFailures.push(`${w}x${h} preview at ${s.onTop} of ${s.range} with Sync scroll on`);
+        if (s.offTop !== 0) syncFailures.push(`${w}x${h} preview moved to ${s.offTop} with Sync scroll off`);
+      }
+      results.push([syncFailures.length === 0,
+        'Sync scroll moves a long preview to its end, stacked and side by side, and not when switched off',
+        syncFailures.join('; ')]);
+    } finally {
+      await send('Emulation.clearDeviceMetricsOverride', {}, sessionId);
+      await inPage(`
+        window.confirm = () => true;
+        switchDraft(${JSON.stringify(layoutSetup.home)});
+        for (const id of ${JSON.stringify(layoutSetup.extras)}) deleteDraft(id);
+        setSourceText(${JSON.stringify(layoutSetup.homeText)}, 0); saveDraftNow(); updateAll();
+        setOpenPanel(${JSON.stringify(layoutSetup.wasPanel)}, true);
+        return true;`);
+    }
   }
 
   // Last, as it applies to every later navigation: an asynchronous store like

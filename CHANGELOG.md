@@ -1,5 +1,31 @@
 # Changelog
 
+## 3.17.0 (unreleased)
+
+### More room to write
+- The header is one row. The editor's text size, the preview's zoom, *Sync scroll*,
+  *Spellcheck* and *Dark mode* are under *View*; *Load example*, the escape cheat sheet, *About
+  this preview* and the report links are under *Help*. *Find* and *Clear* moved to the draft
+  tools, and the footer is one line, with the notes on how faithful the preview is in *About*.
+- The panels under the editor (Hazards, Compaction, Wording, Sections, Promises, Ready to post,
+  Anonymity, Cheat sheet) share one strip with their counts, and one is open at a time; a click
+  on the open one closes it. With no hazards, the Hazards panel is a single line. An open panel
+  can take up to about half of the pane, so a tall window shows a long *Ready to post* or
+  *Sections* list whole. The open panel is remembered in this browser, apart from the settings,
+  and the panel you had open in 3.16 stays open.
+- On a laptop, the editor shows four to five times as many lines as in 3.16: 27 instead of 6 on
+  a 13-inch MacBook Air with the page full screen. In a window narrower than 920 px, such as half
+  a laptop screen beside OpenReview, the page now scrolls as a whole: the source fills the first
+  screen (24 lines instead of 3) and the preview follows below it.
+
+### Venues
+- New presets: AISTATS 2027 (5,000 characters per review, plus 2,500 for the answer to the
+  preliminary meta-review; no external links) and KDD 2027 (a response to each review, or one
+  per paper in the Datasets and Benchmarks track's second cycle; no hyperlinks; no length
+  stated, so your own limit applies).
+- ICLR 2027's guide calls its limit a word limit; the preset says so. All rules checked again
+  on 2026-12-17.
+
 ## 3.16.0 (2026-11-29)
 
 ### The next round in the same draft

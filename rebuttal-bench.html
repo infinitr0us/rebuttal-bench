@@ -207,37 +207,35 @@ window.MathJax = {
   /* ---------- header ---------- */
   header {
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    flex-wrap: wrap;
-    padding: 14px 20px 10px;
+    gap: 14px;
+    flex-wrap: nowrap;
+    padding: 8px 20px;
     border-bottom: 1px solid var(--line);
   }
 
+  .brand { flex: none; }
   .brand h1 {
     margin: 0;
     font-family: var(--serif);
     font-weight: 600;
-    font-size: 21px;
+    font-size: 18px;
     letter-spacing: 0.01em;
+    white-space: nowrap;
   }
   .brand h1 .dot { color: var(--accent); }
-  .brand .tag {
-    margin: 3px 0 0;
-    font-size: 12.5px;
-    color: var(--dim);
-    max-width: 60ch;
-    line-height: 1.45;
-  }
 
   .controls {
+    flex: 1 1 auto;
+    min-width: 0;
     display: flex;
     align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
+    gap: 8px;
+    flex-wrap: nowrap;
   }
-  .controls label { font-size: 12.5px; color: var(--dim); display: flex; align-items: center; gap: 6px; }
+  .controls label { font-size: 12.5px; color: var(--dim); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .controls > button, .popover-wrap > button { padding: 5px 11px; white-space: nowrap; }
   .controls input[type="number"] {
     width: 76px;
     background: var(--btn-bg);
@@ -303,13 +301,70 @@ window.MathJax = {
     user-select: none;
   }
 
+  .popover-wrap { position: relative; }
+  .popover-sp { margin-left: auto; }
+  .popover-caret { font-size: 10px; margin-left: 2px; color: var(--dim); }
+  .popover {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 40;
+    min-width: 224px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+  }
+  html[data-theme="dark"] .popover { box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); }
+  .popover .fs-ctl { justify-content: space-between; width: 100%; }
+  .popover .fs-ctl .fs-label { flex: 1; padding-right: 8px; }
+  .popover label.pop-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 2px;
+    color: var(--text);
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .popover label.pop-check input { margin: 0; accent-color: var(--accent); }
+  .popover .pop-btn {
+    width: 100%;
+    text-align: left;
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+  .popover .pop-sep {
+    height: 0;
+    border: 0;
+    border-top: 1px solid var(--line);
+    margin: 2px 0;
+  }
+  .popover .pop-link {
+    display: block;
+    padding: 4px 10px;
+    border-radius: 6px;
+    color: var(--accent-ink);
+    font-size: 12.5px;
+    text-decoration: none;
+  }
+  .popover .pop-link:hover, .popover .pop-link:focus-visible {
+    background: var(--btn-hover);
+    text-decoration: underline;
+  }
+
   /* ---------- stats bar ---------- */
   .statsbar {
     display: flex;
     align-items: center;
-    gap: 18px;
+    gap: 16px;
     flex-wrap: wrap;
-    padding: 8px 20px;
+    padding: 5px 20px;
     border-bottom: 1px solid var(--line);
     font-family: var(--mono);
     font-size: 12px;
@@ -321,7 +376,7 @@ window.MathJax = {
     overflow: hidden;
     border: 1px solid var(--line);
     border-radius: 999px;
-    padding: 4px 12px;
+    padding: 3px 11px;
     background: var(--panel);
     color: var(--text);
   }
@@ -389,7 +444,6 @@ window.MathJax = {
     gap: 6px;
     padding: 5px 18px;
     background: var(--head-bg);
-    border-top: 1px solid var(--line);
   }
   .ptabs {
     display: inline-flex;
@@ -463,8 +517,8 @@ window.MathJax = {
     gap: 6px;
     padding: 6px 18px 7px;
     background: var(--head-bg);
-    border-top: 1px solid var(--line);
   }
+  .paperbar:not([hidden]) + .drafts { border-top: 1px solid var(--line); }
   .drafts:has(.dtabs:empty) { display: none; }
   .dtabs, .dtools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
   .dtab, .dtool {
@@ -499,14 +553,10 @@ window.MathJax = {
   .dclose:hover { border-color: var(--err); color: var(--err); }
   .dadd { border-style: dashed; }
   /* A box of its own (it was display: contents) so find's highlights can sit over the editor. */
-  .dpanel { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: max(110px, 30%); }
+  .dpanel { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: max(110px, 33.34%); }
   /* The source pane scrolls only when the editor's floor, the hazards' and
      the open panels' minimums do not fit (a short window). */
   main > .pane:first-child { overflow-y: auto; }
-
-  .pane-tools { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 11.5px; color: var(--dim); white-space: nowrap; }
-  .pane-tools label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
-  .pane-tools input { margin: 0; accent-color: var(--accent); }
 
   /* find and replace */
   .findbar {
@@ -597,15 +647,63 @@ window.MathJax = {
   #src:focus { outline: none; background: var(--editor-focus); }
   #src::placeholder { color: var(--placeholder); }
 
+  /* panel strip under the editor: one panel open at a time */
+  .panel-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 4px;
+    padding: 4px 14px;
+    border-top: 1px solid var(--line);
+    background: var(--head-bg);
+    flex: none;
+  }
+  .pstrip-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--dim);
+    font-family: var(--sans);
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1.35;
+    white-space: nowrap;
+  }
+  .pstrip-btn:hover { color: var(--text); background: var(--btn-hover); }
+  .pstrip-btn[aria-expanded="true"] {
+    color: var(--accent-ink);
+    background: var(--panel);
+    border-color: var(--line);
+    font-weight: 600;
+  }
+  .pstrip-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .pstrip-btn .compact-sum, .pstrip-btn .pstrip-sum {
+    margin-left: 0;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+  .pstrip-btn .compact-sum:empty, .pstrip-btn .pstrip-sum:empty { display: none; }
+  #hazardsBtnCount.good { color: var(--ok); }
+  #hazardsBtnCount.bad { color: var(--title-warn); }
+  #hazardsBtnCount.err { color: var(--err); }
+
   /* hazards */
   .lint {
     flex: 0 1 auto;
-    max-height: 42%;
-    min-height: min(7em, 42%); /* its header and a card stay in view */
+    max-height: 45%;
+    min-height: min(7em, 45%); /* its header and a card stay in view */
     overflow-y: auto;
     border-top: 1px solid var(--line);
     background: var(--bg);
   }
+  .lint.is-empty { min-height: 0; }
+  .lint.is-empty .lint-head { display: none; }
   .lint-head {
     position: sticky;
     top: 0;
@@ -642,10 +740,10 @@ window.MathJax = {
   #fixAllBtn:hover { filter: brightness(1.12); }
 
   .lint-empty {
-    padding: 12px 18px 14px;
-    font-size: 12.5px;
+    padding: 7px 18px;
+    font-size: 12px;
     color: var(--dim);
-    line-height: 1.5;
+    line-height: 1.4;
   }
 
   .issue {
@@ -727,20 +825,22 @@ window.MathJax = {
     color: var(--text);
   }
 
-  /* compaction, wording, sections: with several open, they share the room
-     the editor leaves (it keeps a third of the pane) and scroll */
+  /* panels under the strip: only one open at a time, taking what it needs up to
+     45% of the pane while the editor keeps at least a third */
   .compact {
-    flex: 0 2 auto; /* they give way before the hazards do */
-    min-height: 2.4em;
+    flex: 0 1 auto;
+    max-height: 45%;
+    min-height: min(8em, 45%);
     overflow-y: auto;
     border-top: 1px solid var(--line);
     background: var(--head-bg);
     font-size: 12.5px;
   }
-  .compact[open] { min-height: 8em; } /* an open panel shows some of its content */
+  .compact:not([open]), .cheat:not([open]) { display: none; }
+  .compact > summary, .cheat > summary { display: none; }
   .compact-sum { margin-left: 6px; color: var(--ok); text-transform: none; letter-spacing: 0.02em; }
   .compact-sum.zero { color: var(--dim); }
-  .compact-body { max-height: 200px; overflow-y: auto; padding: 0 18px 10px; }
+  .compact-body { padding: 10px 18px 12px; }
   .compact-note { margin: 0 0 8px; color: var(--dim); font-size: 12px; line-height: 1.5; }
   .compact-note b { color: var(--text); font-weight: 600; }
   .trick { display: flex; align-items: center; gap: 8px; padding: 1px 0; color: var(--text); cursor: pointer; }
@@ -952,21 +1052,15 @@ window.MathJax = {
 
   /* cheat sheet */
   .cheat {
+    flex: 0 1 auto;
+    max-height: 45%;
+    min-height: min(8em, 45%);
+    overflow-y: auto;
     border-top: 1px solid var(--line);
     background: var(--head-bg);
     font-size: 12.5px;
   }
-  .cheat summary, .compact summary {
-    padding: 8px 18px;
-    cursor: pointer;
-    color: var(--dim);
-    font-family: var(--mono);
-    font-size: 11px;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-  }
-  .cheat summary:hover, .compact summary:hover { color: var(--text); }
-  .cheat table { border-collapse: collapse; margin: 0 18px 14px; width: calc(100% - 36px); }
+  .cheat table { border-collapse: collapse; margin: 10px 18px 14px; width: calc(100% - 36px); }
   .cheat th, .cheat td {
     text-align: left;
     padding: 5px 10px;
@@ -1187,15 +1281,41 @@ window.MathJax = {
   }
 
   footer {
-    padding: 7px 20px 9px;
+    padding: 5px 20px;
     border-top: 1px solid var(--line);
     font-size: 11.5px;
     color: var(--dim);
-    line-height: 1.5;
+    line-height: 1.4;
     background: var(--bg);
   }
   footer a { color: var(--accent-ink); }
-  footer .foot-meta { display: block; margin-top: 3px; }
+  footer .foot-meta { display: block; }
+  .foot-link {
+    display: inline;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: var(--accent-ink);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .foot-link:hover { color: var(--text); }
+  #aboutDialog .modal-box { width: min(560px, 100%); }
+  .about-body { padding: 4px 18px 8px; font-size: 13px; line-height: 1.55; color: var(--text); overflow-y: auto; }
+  .about-body p { margin: 0 0 10px; }
+  .about-body p:last-child { margin-bottom: 0; color: var(--dim); font-size: 12.5px; }
+  .about-body code {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 0 4px;
+    color: var(--text);
+  }
+  .about-body a { color: var(--accent-ink); }
 
   .toast {
     position: fixed;
@@ -1260,10 +1380,33 @@ window.MathJax = {
     * { transition: none !important; }
   }
 
+  @media (max-width: 1279px) {
+    header { flex-wrap: wrap; justify-content: flex-start; gap: 6px 10px; }
+    .brand { margin-right: 4px; }
+    .controls { display: contents; }
+    .popover-sp { margin-left: 0; }
+  }
+
   @media (max-width: 920px) {
-    main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(45vh, 1fr) 1px minmax(45vh, 1fr); }
+    html, body { height: auto; }
+    body { min-height: 100vh; }
+    header { padding: 6px 14px; gap: 6px 12px; }
+    .controls { gap: 6px; }
+    .controls select { max-width: 135px; }
+    .statsbar { padding: 5px 14px; gap: 6px 14px; }
+    footer { padding: 5px 14px; }
+    /* The page scrolls as a whole: first screen is header + stats + the whole
+       source pane, followed by the preview and footer. The preview is exactly one
+       viewport tall and scrolls on its own: grown to its content, it left Sync
+       scroll nothing to move. */
+    main {
+      flex: none;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: var(--source-pane-h, calc(100vh - 120px)) 1px 100vh;
+    }
+    main > .pane:last-child { min-height: 100vh; }
     #mjStatus { margin-left: 0; }
-    .lint { max-height: 34%; }
+    .lint, .compact, .cheat { max-height: 42%; }
     .paperbar .ptabs { display: none; }
     .paperbar .pselect { display: block; }
   }
@@ -1273,31 +1416,46 @@ window.MathJax = {
 
 <header>
   <div class="brand">
-    <h1>Rebuttal Bench<span class="dot">.</span></h1>
-    <p class="tag">Renders your comment the way OpenReview does (Markdown first, then MathJax on the result), so the breakage shows up here instead of under your reviewers' noses.</p>
+    <h1 title="Renders your comment the way OpenReview does (Markdown first, then MathJax on the result), so the breakage shows up here instead of under your reviewers' noses.">Rebuttal Bench<span class="dot">.</span></h1>
   </div>
   <div class="controls">
-    <div class="fs-ctl" title="Editor font size">
-      <span class="fs-label">Editor</span>
-      <button type="button" data-fs="fsEditor" data-dir="-1" aria-label="Smaller editor text">−</button>
-      <span class="fs-val" id="fsEditorVal">13</span>
-      <button type="button" data-fs="fsEditor" data-dir="1" aria-label="Larger editor text">+</button>
-    </div>
-    <div class="fs-ctl" title="Preview zoom: 100% is exactly OpenReview's size (12px Noto Sans)">
-      <span class="fs-label">Preview</span>
-      <button type="button" data-fs="zoomPreview" data-dir="-1" aria-label="Zoom preview out">−</button>
-      <span class="fs-val" id="fsPreviewVal">100%</span>
-      <button type="button" data-fs="zoomPreview" data-dir="1" aria-label="Zoom preview in">+</button>
-    </div>
     <label>Venue <select id="venue" aria-label="Venue rules"><option value="">Custom</option></select></label>
     <label>Limit <input id="limit" type="number" value="5000" min="0" step="100" aria-label="Character limit"></label>
-    <label><input type="checkbox" id="sync" checked> Sync scroll</label>
-    <button id="themeBtn">Dark mode</button>
-    <button id="exampleBtn">Load example</button>
-    <button id="importTableBtn" aria-haspopup="dialog" aria-controls="tableDialog">Import table</button>
-    <button id="clearBtn">Clear</button>
-    <button id="copyCompactBtn" title="Copy a shorter form of the source that OpenReview renders exactly the same (see Compaction under the hazards); the editor keeps your text">Copy compact</button>
-    <button id="copyBtn" class="primary">Copy source</button>
+    <div class="popover-wrap popover-sp">
+      <button type="button" id="viewBtn" aria-expanded="false" aria-controls="viewPopover">View <span class="popover-caret" aria-hidden="true">▾</span></button>
+      <div id="viewPopover" class="popover" hidden>
+        <div class="fs-ctl" title="Editor font size">
+          <span class="fs-label">Editor text</span>
+          <button type="button" data-fs="fsEditor" data-dir="-1" aria-label="Smaller editor text">−</button>
+          <span class="fs-val" id="fsEditorVal">13</span>
+          <button type="button" data-fs="fsEditor" data-dir="1" aria-label="Larger editor text">+</button>
+        </div>
+        <div class="fs-ctl" title="Preview zoom: 100% is exactly OpenReview's size (12px Noto Sans)">
+          <span class="fs-label">Preview zoom</span>
+          <button type="button" data-fs="zoomPreview" data-dir="-1" aria-label="Zoom preview out">−</button>
+          <span class="fs-val" id="fsPreviewVal">100%</span>
+          <button type="button" data-fs="zoomPreview" data-dir="1" aria-label="Zoom preview in">+</button>
+        </div>
+        <label class="pop-check"><input type="checkbox" id="sync" checked> Sync scroll</label>
+        <label class="pop-check" title="Underline misspelled words in the editor, with the browser’s spellchecker"><input type="checkbox" id="spellBox"> Spellcheck</label>
+        <button type="button" id="themeBtn" class="pop-btn">Dark mode</button>
+      </div>
+    </div>
+    <div class="popover-wrap">
+      <button type="button" id="helpBtn" aria-expanded="false" aria-controls="helpPopover">Help <span class="popover-caret" aria-hidden="true">▾</span></button>
+      <div id="helpPopover" class="popover" hidden>
+        <button type="button" id="exampleBtn" class="pop-btn">Load example</button>
+        <button type="button" id="helpCheatBtn" class="pop-btn">Escape cheat sheet</button>
+        <button type="button" id="helpAboutBtn" class="pop-btn" aria-haspopup="dialog" aria-controls="aboutDialog">About this preview</button>
+        <hr class="pop-sep">
+        <a class="pop-link" href="https://github.com/infinitr0us/rebuttal-bench#readme" target="_blank" rel="noopener">README on GitHub</a>
+        <a id="helpReportLink" class="pop-link" href="https://github.com/infinitr0us/rebuttal-bench/issues/new?template=problem.yml" target="_blank" rel="noopener" title="Opens a GitHub issue form with this page's version, your browser and the venue filled in. Issues are public: paste only a small example, rewritten so it says nothing about your paper.">Report a problem</a>
+        <a id="helpIdeaLink" class="pop-link" href="https://github.com/infinitr0us/rebuttal-bench/issues/new?template=idea.yml" target="_blank" rel="noopener">Suggest an idea</a>
+      </div>
+    </div>
+    <button type="button" id="importTableBtn" aria-haspopup="dialog" aria-controls="tableDialog">Import table</button>
+    <button type="button" id="copyCompactBtn" title="Copy a shorter form of the source that OpenReview renders exactly the same (see Compaction under the editor); the editor keeps your text">Copy compact</button>
+    <button type="button" id="copyBtn" class="primary">Copy source</button>
   </div>
 </header>
 
@@ -1315,10 +1473,8 @@ window.MathJax = {
 
 <main>
   <section class="pane" aria-label="Source editor">
-    <div class="pane-head"><h2>Source</h2><span class="hint">exactly what you'll paste into OpenReview, or its compact form</span>
-      <span class="pane-tools"><button type="button" id="findBtn" title="Find and replace in the source (Ctrl+F in the editor)">Find</button><label title="Underline misspelled words in the editor, with the browser’s spellchecker"><input type="checkbox" id="spellBox"> Spellcheck</label></span></div>
     <div class="paperbar" id="paperBar" hidden><div class="ptabs" id="paperTabs" role="tablist" aria-label="Papers"></div><select class="pselect" id="paperSelect" aria-label="Paper"></select><button type="button" class="padd" id="paperAddBtn" title="Create a new paper with its first draft">+ Paper</button><span class="pnote" id="paperNote" hidden></span></div>
-    <div class="drafts" id="draftBar"><div class="dtabs" id="draftTabs" role="tablist" aria-label="Drafts"></div><div class="dtools" id="draftTools"></div></div>
+    <div class="drafts" id="draftBar"><div class="dtabs" id="draftTabs" role="tablist" aria-label="Drafts"></div><div class="dtools" id="draftTools"><button type="button" id="findBtn" class="dtool" title="Find and replace in the source (Ctrl+F in the editor)">Find</button><button type="button" id="clearBtn" class="dtool" title="Clear the editor and its local autosave">Clear</button></div></div>
     <div id="tableOffer" hidden>
       <span id="pasteQuestion">Convert the pasted table to Markdown?</span>
       <button id="convertPaste" type="button" aria-haspopup="dialog" aria-controls="tableDialog">Convert</button>
@@ -1338,12 +1494,22 @@ window.MathJax = {
     </div>
     <div id="findResults" class="findresults" hidden aria-label="Matches across drafts"></div>
     <div id="draftPanel" class="dpanel" role="tabpanel"><div id="findMarks" class="findmarks" aria-hidden="true"></div><textarea id="src" spellcheck="false" placeholder="Type or paste your rebuttal…"></textarea></div>
-    <div class="lint">
+    <div class="panel-strip" id="panelStrip">
+      <button type="button" class="pstrip-btn" data-panel="hazards" aria-expanded="true" aria-controls="hazardsBox">Hazards <span id="hazardsBtnCount" class="pstrip-sum good">0</span></button>
+      <button type="button" class="pstrip-btn" data-panel="compact" aria-expanded="false" aria-controls="compactBox">Compaction <span id="compactSum" class="compact-sum zero"></span></button>
+      <button type="button" class="pstrip-btn" data-panel="wording" aria-expanded="false" aria-controls="wordingBox">Wording <span id="wordingSum" class="compact-sum zero"></span></button>
+      <button type="button" class="pstrip-btn" data-panel="sections" aria-expanded="false" aria-controls="sectionsBox">Sections <span id="sectionsSum" class="compact-sum zero"></span></button>
+      <button type="button" class="pstrip-btn" data-panel="promises" aria-expanded="false" aria-controls="promisesBox">Promises <span id="promisesSum" class="compact-sum zero"></span></button>
+      <button type="button" class="pstrip-btn" data-panel="ready" aria-expanded="false" aria-controls="readyBox">Ready to post <span id="readySum" class="compact-sum zero"></span></button>
+      <button type="button" class="pstrip-btn" data-panel="anon" aria-expanded="false" aria-controls="anonBox">Anonymity <span id="anonSum" class="compact-sum zero"></span></button>
+      <button type="button" class="pstrip-btn" data-panel="cheat" aria-expanded="false" aria-controls="cheatBox">Cheat sheet</button>
+    </div>
+    <div class="lint is-empty" id="hazardsBox">
       <div class="lint-head"><span>Hazards</span> <span id="lintCount" class="zero">0</span><button type="button" id="fixAllBtn" hidden title="Rewrite every hazard that has a mechanical fix. One Ctrl+Z undoes the whole pass.">Fix all</button></div>
       <div id="lintList"></div>
     </div>
     <details class="compact" id="compactBox">
-      <summary>Compaction <span id="compactSum" class="compact-sum zero"></span></summary>
+      <summary>Compaction</summary>
       <div class="compact-body">
         <p class="compact-note">Shorter source, the same rendering on OpenReview: every change is checked against the rendered comment and dropped if anything would differ (the last group excepted, and off until you switch it on). <b>Copy compact</b> copies the short form; the editor keeps your text. Notification e-mails show the Markdown rendered but formulas as LaTeX source, so only the formula tricks change what a reviewer reads there.</p>
         <div id="compactList"></div>
@@ -1355,21 +1521,21 @@ window.MathJax = {
       </div>
     </details>
     <details class="compact" id="wordingBox">
-      <summary>Wording <span id="wordingSum" class="compact-sum zero"></span></summary>
+      <summary>Wording</summary>
       <div class="compact-body">
         <p class="compact-note">Shorter ways to say the same, for a draft over the limit. Advice only: nothing here changes your text, and some phrases are worth their length. Click a phrase to go to it, and again for its next use.</p>
         <div id="wordingList"></div>
       </div>
     </details>
     <details class="compact" id="sectionsBox">
-      <summary>Sections <span id="sectionsSum" class="compact-sum zero"></span></summary>
+      <summary>Sections</summary>
       <div class="compact-body">
         <p class="compact-note">The length of each part of this draft, counted like the limit. A heading starts a part, and so does a paragraph, list item or quote that opens with a label such as <b>**W1.**</b>, <b>**Q2:**</b> or <b>W3:</b>. Click a part to go to it.</p>
         <div id="sectionsList"></div>
       </div>
     </details>
     <details class="compact" id="promisesBox">
-      <summary>Promises <span id="promisesSum" class="compact-sum zero"></span></summary>
+      <summary>Promises</summary>
       <div class="compact-body">
         <p class="compact-note">Select a sentence to open it in its draft. Copy future changes as a revision checklist.</p>
         <div id="promisesList"></div>
@@ -1377,14 +1543,14 @@ window.MathJax = {
       </div>
     </details>
     <details class="compact" id="readyBox">
-      <summary>Ready to post <span id="readySum" class="compact-sum zero"></span></summary>
+      <summary>Ready to post</summary>
       <div class="compact-body">
         <p class="compact-note">Counts the analyzer’s cards and placeholders for each draft of this paper. MathJax’s own errors show when a draft is open.</p>
         <div id="readyList"></div>
       </div>
     </details>
     <details class="compact" id="anonBox">
-      <summary>Anonymity <span id="anonSum" class="compact-sum zero"></span></summary>
+      <summary>Anonymity</summary>
       <div class="compact-body">
         <p class="compact-note">Words that would name you, one per line: your names, e-mail addresses, institution, lab, project and GitHub names. Each one found in a draft gets a card. Prefer full names: a surname alone also matches other people’s citations. Kept in this browser only, never in a draft, an export or a copy.</p>
         <p class="compact-note" id="anonNote" hidden>This browser cannot store the list, so it lasts until you leave the page.</p>
@@ -1404,7 +1570,7 @@ window.MathJax = {
         </template>
       </div>
     </details>
-    <details class="cheat">
+    <details class="cheat" id="cheatBox">
       <summary>Escape cheat sheet</summary>
       <table>
         <tr><th>You want MathJax to see</th><th>Type this</th><th>Why</th></tr>
@@ -1463,9 +1629,24 @@ window.MathJax = {
 </main>
 
 <footer>
-  Pipeline mirror: Marked 15.0.6 in GFM mode with OpenReview’s HTML/image/checkbox renderers → DOMPurify 3.4.17 with OpenReview’s tag allowlist → MathJax 3.2.2 <code>tex-chtml-full</code> with <code>ui/safe</code>. Preview styling mirrors <code>.note-content .markdown-rendered</code> from the live openreview.net stylesheet (Noto Sans 12px/18px, 8px block gaps, rule-only tables), so at 100% zoom it is 1:1 with the site. Line <em>wrapping</em> still depends on the reader’s window width and reply depth, which no previewer can pin down. This follows the current <a href="https://github.com/openreview/openreview-web" target="_blank" rel="noopener">openreview-web implementation</a>; the live service can change, so give the posted comment one last glance. Drafts autosave only on this device. Rebuttal Bench is an independent tool, not affiliated with or endorsed by OpenReview.
-  <span class="foot-meta">Rebuttal Bench <span id="appVersion"></span> · <a id="reportLink" href="https://github.com/infinitr0us/rebuttal-bench/issues/new?template=problem.yml" target="_blank" rel="noopener" title="Opens a GitHub issue form with this page's version, your browser and the venue filled in. Issues are public: paste only a small example, rewritten so it says nothing about your paper.">Report a problem</a> · <a id="ideaLink" href="https://github.com/infinitr0us/rebuttal-bench/issues/new?template=idea.yml" target="_blank" rel="noopener">Suggest an idea</a></span>
+  <span class="foot-meta">Rebuttal Bench <span id="appVersion"></span> · <button type="button" id="aboutLink" class="foot-link" aria-haspopup="dialog" aria-controls="aboutDialog">About this preview</button> · <a id="reportLink" href="https://github.com/infinitr0us/rebuttal-bench/issues/new?template=problem.yml" target="_blank" rel="noopener" title="Opens a GitHub issue form with this page's version, your browser and the venue filled in. Issues are public: paste only a small example, rewritten so it says nothing about your paper.">Report a problem</a> · <a id="ideaLink" href="https://github.com/infinitr0us/rebuttal-bench/issues/new?template=idea.yml" target="_blank" rel="noopener">Suggest an idea</a></span>
 </footer>
+
+<div class="modal" id="aboutDialog" hidden>
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+    <div class="modal-head">
+      <h3 id="aboutTitle">About this preview</h3>
+      <button type="button" class="modal-x" data-close aria-label="Close">×</button>
+    </div>
+    <div class="about-body">
+      <p>Renders your comment the way OpenReview does (Markdown first, then MathJax on the result), so the breakage shows up here instead of under your reviewers' noses.</p>
+      <p>Pipeline mirror: Marked 15.0.6 in GFM mode with OpenReview’s HTML/image/checkbox renderers → DOMPurify 3.4.17 with OpenReview’s tag allowlist → MathJax 3.2.2 <code>tex-chtml-full</code> with <code>ui/safe</code>. Preview styling mirrors <code>.note-content .markdown-rendered</code> from the live openreview.net stylesheet (Noto Sans 12px/18px, 8px block gaps, rule-only tables), so at 100% zoom it is 1:1 with the site. Line <em>wrapping</em> still depends on the reader’s window width and reply depth, which no previewer can pin down. This follows the current <a href="https://github.com/openreview/openreview-web" target="_blank" rel="noopener">openreview-web implementation</a>; the live service can change, so give the posted comment one last glance. Drafts autosave only on this device. Rebuttal Bench is an independent tool, not affiliated with or endorsed by OpenReview.</p>
+    </div>
+    <div class="modal-actions">
+      <button type="button" data-close>Close</button>
+    </div>
+  </div>
+</div>
 
 <div class="modal" id="splitDialog" hidden>
   <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="splitTitle">
@@ -2327,7 +2508,7 @@ function texContextAt(src, a, i) {
    limit counts. Rules change every year, so each preset names its source
    (`also`: pages the rule draws on as well) and the page shows when it was
    checked. */
-var VENUES_CHECKED = '2026-11-27';
+var VENUES_CHECKED = '2026-12-17';
 var VENUES = [
   { id: 'neurips', name: 'NeurIPS', label: 'NeurIPS 2026', limit: 10000, unit: 'per review',
     links: 'none', linksBrief: 'no links (code for the AC excepted)',
@@ -2353,8 +2534,19 @@ var VENUES = [
     parts: 'ARR allows one response per review (plus one general response): a split may not be accepted.' },
   { id: 'iclr', name: 'ICLR', label: 'ICLR 2027', limit: null, unit: null,
     links: 'anon', linksBrief: 'anonymous links only',
-    rule: 'the author guide mentions a limit per comment but no number (read it off the counter under the OpenReview comment box) and no limit on the number of comments; code goes to an anonymous repository, and a demo’s host must not track visitors',
+    rule: 'the author guide mentions a word limit for each comment but gives no number (the counter under the OpenReview comment box shows the field’s limit) and no limit on the number of comments; code goes to an anonymous repository, and a demo’s host must not track visitors',
     source: 'https://iclr.cc/Conferences/2027/AuthorGuidelines' },
+  { id: 'aistats', name: 'AISTATS', label: 'AISTATS 2027', limit: 5000, unit: 'per review',
+    links: 'external', linksBrief: 'no external links',
+    rule: 'one response per review, 5,000 characters each, and one extra answer of 2,500 characters to the preliminary meta-review (the counter checks 5,000, so keep that answer to 2,500 yourself); no links to external content, not even to a figure; the AI-generated review is answered like the others (2027 rebuttal guidelines)',
+    source: 'https://virtual.aistats.org/Conferences/2027/RebuttalGuidelines',
+    parts: 'AISTATS allows a single response per review (plus one answer to the preliminary meta-review): a split may not be accepted.' },
+  { id: 'kdd', name: 'KDD', label: 'KDD 2027', limit: null, unit: null,
+    links: 'none', linksBrief: 'no hyperlinks',
+    rule: 'a response to each review (in the Datasets and Benchmarks track’s second cycle, one response per paper for all reviewers); rebuttals and discussions do not allow hyperlinks; the calls give no length (the counter under the OpenReview box shows the field’s limit) (2027 calls for papers)',
+    source: 'https://kdd2027.kdd.org/research-track-call-for-papers/',
+    also: ['https://kdd2027.kdd.org/datasets-and-benchmarks-track-call-for-papers/'],
+    parts: 'KDD allows a response to each review (one per paper in the Datasets and Benchmarks track’s second cycle): a split may not be accepted.' },
   { id: 'or-comment', name: 'OpenReview default comment', label: 'OpenReview default', limit: 5000, unit: 'per comment',
     links: 'any', linksBrief: '',
     rule: 'OpenReview’s default comment form allows 5,000 characters; a venue can change it, so check the counter under the comment box',
@@ -8477,6 +8669,9 @@ var preview = document.getElementById('preview');
 var scroller = document.getElementById('scroller');
 var lintList = document.getElementById('lintList');
 var lintCount = document.getElementById('lintCount');
+var hazardsBox = document.getElementById('hazardsBox');
+var hazardsBtnCount = document.getElementById('hazardsBtnCount');
+var panelStrip = document.getElementById('panelStrip');
 var fixAllBtn = document.getElementById('fixAllBtn');
 var charStat = document.getElementById('charStat');
 var charChip = document.getElementById('charChip');
@@ -8543,6 +8738,9 @@ var venueStat = document.getElementById('venueStat');
 var appVersion = document.getElementById('appVersion');
 var reportLink = document.getElementById('reportLink');
 var ideaLink = document.getElementById('ideaLink');
+var helpReportLink = document.getElementById('helpReportLink');
+var helpIdeaLink = document.getElementById('helpIdeaLink');
+var cheatBox = document.getElementById('cheatBox');
 VENUES.forEach(function (v) {
   var opt = document.createElement('option');
   opt.value = v.id;
@@ -8643,11 +8841,6 @@ function applyPrefs() {
   themeBtn.textContent = prefs.theme === 'dark' ? 'Light mode' : 'Dark mode';
   syncBox.checked = !!prefs.sync;
   applyVenueLimit();
-  compactBox.open = !!prefs.compactOpen;
-  wordingBox.open = !!prefs.wordingOpen;
-  sectionsBox.open = !!prefs.sectionsOpen;
-  promisesBox.open = !!prefs.promisesOpen;
-  anonBox.open = !!prefs.anonOpen;
   spellBox.checked = !!prefs.spellcheck;
   ta.spellcheck = !!prefs.spellcheck;
   refreshFind(); /* the editor's font size moves the text under find's boxes */
@@ -8711,10 +8904,14 @@ function renderVenueStat() {
    decide some cards); no draft text does. */
 function renderReportLinks() {
   appVersion.textContent = APP_VERSION;
-  reportLink.href = reportUrl('problem.yml', {
+  var problemHref = reportUrl('problem.yml', {
     version: APP_VERSION, browser: browserLabel(navigator.userAgent), venue: reportVenue(venueById(openVenue()))
   });
-  ideaLink.href = reportUrl('idea.yml', { version: APP_VERSION });
+  var ideaHref = reportUrl('idea.yml', { version: APP_VERSION });
+  reportLink.href = problemHref;
+  ideaLink.href = ideaHref;
+  if (helpReportLink) helpReportLink.href = problemHref;
+  if (helpIdeaLink) helpIdeaLink.href = ideaHref;
 }
 
 var prefsTimer = null;
@@ -9550,6 +9747,7 @@ function renderSections(text, total) {
   if (r) r.sections.forEach(function (s) { s.start += lead; s.end += lead; });
   sectionsShown = text;
   sectionsSum.textContent = r ? r.sections.length + ' parts' : '';
+  sectionsSum.classList.toggle('zero', !r);
   if (!r) {
     sectionsList.innerHTML = '<div class="lint-empty">No parts yet: start them with headings (<code>## Reviewer aBcD</code>) or labels (<code>**W1.**</code>).</div>';
     return;
@@ -9665,7 +9863,7 @@ function renderPromises() {
   var checklist = promiseChecklist(groups);
   if (!html) html = '<div class="lint-empty">No promises found in these drafts.</div>';
   if (promisesHtml !== html) { setListHtml(promisesList, html); promisesHtml = html; }
-  promisesSum.textContent = count + (count === 1 ? ' promise' : ' promises');
+  promisesSum.textContent = count ? count + (count === 1 ? ' promise' : ' promises') : '';
   promisesSum.classList.toggle('zero', !count);
   copyPromises.disabled = !checklist.length;
   return checklist;
@@ -9835,6 +10033,9 @@ function renderIssues() {
   hazStat.className = n === 0 ? 'good' : (hasErr ? 'err' : 'bad');
   lintCount.textContent = String(n);
   lintCount.classList.toggle('zero', n === 0);
+  hazardsBtnCount.textContent = String(n);
+  hazardsBtnCount.className = 'pstrip-sum ' + (n === 0 ? 'good' : (hasErr ? 'err' : 'bad'));
+  hazardsBox.classList.toggle('is-empty', n === 0);
 
   /* lint cards */
   if (n === 0) {
@@ -9872,6 +10073,8 @@ function renderIssues() {
 /* ---- drafts: one per reviewer, a general response, a follow-up ---- */
 var draftTabs = document.getElementById('draftTabs');
 var draftTools = document.getElementById('draftTools');
+var findBtn = document.getElementById('findBtn');
+var clearBtn = document.getElementById('clearBtn');
 var draftPanel = document.getElementById('draftPanel');
 var bodyState = {}; /* id -> 'loading' | 'ready' | 'failed': whether its text has been read */
 var bodyKnown = {}; /* id -> true once its text is known here: read, created or saved by this window
@@ -10229,7 +10432,7 @@ function renderDraftTabs() {
         (postedInMemory(draftMeta.active) ? ' (kept in this window only: this browser keeps no data for this page)' : '') +
         ' · Record or compare posted copies'
       : 'Record what you posted on OpenReview from this draft';
-  draftTools.innerHTML = '<button type="button" class="dtool" data-act="rename" title="Rename the open draft (F2)">Rename</button>' +
+  var toolsHtml = '<button type="button" class="dtool" data-act="rename" title="Rename the open draft (F2)">Rename</button>' +
     (draftMeta.list.length > 1 ? '<button type="button" class="dtool dclose" data-act="delete" title="Delete the open draft">Delete</button>' : '') +
     moveHtml +
     '<button type="button" class="dtool' + (postedNudge ? ' nudge' : '') + '" data-act="posted" title="' + escAttr(postedTitle) + '">' + postedLabel + '</button>' +
@@ -10237,6 +10440,9 @@ function renderDraftTabs() {
     '<button type="button" class="dtool dadd" data-act="add" title="A new draft: one per reviewer, a general response, a follow-up">+ Draft</button>' +
     (!hasPapers && !papers.newer ? '<button type="button" class="dtool" data-act="new-paper" title="Create a new paper with its first draft">New paper</button>' : '') +
     (canGroup ? '<button type="button" class="dtool" data-act="group" title="Group ungrouped drafts into papers by their shared name prefixes">Group by name</button>' : '');
+  /* Find and Clear stay at the end of #draftTools with their own listeners and focus intact. */
+  while (draftTools.firstChild && draftTools.firstChild !== findBtn) draftTools.removeChild(draftTools.firstChild);
+  draftTools.insertAdjacentHTML('afterbegin', toolsHtml);
   draftPanel.setAttribute('aria-labelledby', 'dtab-' + draftMeta.active);
   var moveSel = draftTools.querySelector('.dmove');
   if (moveSel) moveSel.addEventListener('change', function () { moveOpenDraftTo(moveSel.value); });
@@ -12014,7 +12220,7 @@ function updateCompaction() {
   copyBtn.classList.toggle('primary', saved <= 0);
   copyCompactBtn.disabled = !r;
   applyCompactBtn.disabled = !r || r.text === ta.value;
-  compactSum.textContent = !r ? 'unavailable' : saved > 0 ? '−' + fmt(saved) + ' characters' : 'nothing to save';
+  compactSum.textContent = !r ? 'unavailable' : saved > 0 ? '−' + fmt(saved) : '';
   compactSum.classList.toggle('zero', saved <= 0);
   compactFoot.textContent = r && !r.complete ? 'Stopped early on this long draft: the result is safe, but could be shorter. Copy compact and Apply to source try harder.'
     : limit > 0 && after > limit ? 'Still over the limit: Split into comments cuts it into parts.' : '';
@@ -12039,14 +12245,90 @@ compactList.addEventListener('change', function (e) {
   updateCompaction();
 });
 
+/* ---- panel strip: one panel open at a time, stored in its own key ----
+   Stored in localStorage under PANEL_KEY rather than prefs, which every window
+   writes whole (see AGENTS.md "Ready's open state has its own key"). Legacy
+   READY_OPEN_KEY and prefs.*Open are read only for first-load migration and
+   are no longer written so older windows keep their own state. */
+var PANEL_KEY = 'rebuttal-bench-panel';
+var READY_OPEN_KEY = 'rebuttal-bench-ready-open';
+var PANEL_IDS = ['hazards', 'compact', 'wording', 'sections', 'promises', 'ready', 'anon', 'cheat'];
+var panelBoxes = {
+  hazards: hazardsBox,
+  compact: compactBox,
+  wording: wordingBox,
+  sections: sectionsBox,
+  promises: promisesBox,
+  ready: readyBox,
+  anon: anonBox,
+  cheat: cheatBox
+};
+var activePanel = 'hazards';
+var panelTouched = false;
+
+function validPanel(v) {
+  return v === 'none' || PANEL_IDS.indexOf(v) >= 0;
+}
+
+function initialPanel(p) {
+  var stored = fallbackGet(PANEL_KEY);
+  if (validPanel(stored)) return stored;
+  if (fallbackGet(READY_OPEN_KEY) === '1') return 'ready';
+  if (p) {
+    if (p.compactOpen) return 'compact';
+    if (p.wordingOpen) return 'wording';
+    if (p.sectionsOpen) return 'sections';
+    if (p.promisesOpen) return 'promises';
+    if (p.anonOpen) return 'anon';
+  }
+  return 'hazards';
+}
+
+function setOpenPanel(id, persist) {
+  if (!validPanel(id)) id = 'hazards';
+  activePanel = id;
+  hazardsBox.hidden = id !== 'hazards';
+  PANEL_IDS.forEach(function (k) {
+    if (k === 'hazards') return;
+    var box = panelBoxes[k];
+    if (box.open !== (k === id)) box.open = (k === id);
+  });
+  Array.prototype.forEach.call(panelStrip.querySelectorAll('.pstrip-btn'), function (btn) {
+    var on = btn.getAttribute('data-panel') === id;
+    btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+  });
+  if (id === 'ready') renderReady();
+  else { readySum.textContent = ''; readySum.classList.add('zero'); }
+  if (id === 'anon') themeAnonBox();
+  if (persist) {
+    panelTouched = true;
+    if (fallbackGet(PANEL_KEY) !== id) fallbackSet(PANEL_KEY, id);
+  }
+  if (findBar && !findBar.hidden) refreshFind();
+}
+
+function onPanelToggle(id, isOpen) {
+  if (isOpen) {
+    if (activePanel !== id) setOpenPanel(id, true);
+  } else {
+    if (activePanel === id) setOpenPanel('none', true);
+  }
+}
+
+panelStrip.addEventListener('click', function (e) {
+  var btn = e.target.closest('.pstrip-btn');
+  if (!btn) return;
+  var id = btn.getAttribute('data-panel');
+  if (!id) return;
+  setOpenPanel(activePanel === id ? 'none' : id, true);
+});
+
 compactBox.addEventListener('toggle', function () {
-  prefs.compactOpen = compactBox.open;
-  savePrefs();
+  onPanelToggle('compact', compactBox.open);
 });
 
 wordingBox.addEventListener('toggle', function () {
-  prefs.wordingOpen = wordingBox.open;
-  savePrefs();
+  onPanelToggle('wording', wordingBox.open);
 });
 wordingList.addEventListener('click', function (e) {
   var row = e.target.closest('[data-hint]');
@@ -12062,8 +12344,7 @@ wordingList.addEventListener('click', function (e) {
   revealOffset(next.start);
 });
 sectionsBox.addEventListener('toggle', function () {
-  prefs.sectionsOpen = sectionsBox.open;
-  savePrefs();
+  onPanelToggle('sections', sectionsBox.open);
 });
 sectionsList.addEventListener('click', function (e) {
   var row = e.target.closest('.section');
@@ -12076,8 +12357,7 @@ sectionsList.addEventListener('click', function (e) {
 });
 
 promisesBox.addEventListener('toggle', function () {
-  prefs.promisesOpen = promisesBox.open;
-  savePrefs();
+  onPanelToggle('promises', promisesBox.open);
 });
 promisesList.addEventListener('click', function (e) {
   var button = e.target.closest('[data-promise]');
@@ -12106,16 +12386,8 @@ copyPromises.addEventListener('click', function () {
   if (lines.length) copyText(lines.join('\n'), 'Copied the revision checklist', copyPromises);
 });
 
-/* The panel's open state has a key of its own, in this browser only. In the
-   preferences object, which every window writes whole, opening the panel
-   wrote this window's old copy of every other setting over what another
-   window had saved, such as its limit (Codex review of 3.14; a merge of the
-   two copies, tried next, mixed up venues and limits). */
-var READY_OPEN_KEY = 'rebuttal-bench-ready-open';
-readyBox.open = fallbackGet(READY_OPEN_KEY) === '1';
 readyBox.addEventListener('toggle', function () {
-  var open = readyBox.open ? '1' : '0';
-  if (fallbackGet(READY_OPEN_KEY) !== open) fallbackSet(READY_OPEN_KEY, open);
+  onPanelToggle('ready', readyBox.open);
   if (readyBox.open) renderReady();
   else { readySum.textContent = ''; readySum.classList.add('zero'); }
 });
@@ -12127,9 +12399,11 @@ readyList.addEventListener('click', function (e) {
 });
 
 anonBox.addEventListener('toggle', function () {
-  prefs.anonOpen = anonBox.open;
-  if (!prefsRestored) prefsTouched.anonOpen = true;
-  savePrefs();
+  onPanelToggle('anon', anonBox.open);
+  if (anonBox.open) themeAnonBox();
+});
+cheatBox.addEventListener('toggle', function () {
+  onPanelToggle('cheat', cheatBox.open);
 });
 function themeAnonBox() {
   if (!anonTerms) return;
@@ -13349,9 +13623,107 @@ function fallbackCopy(txt, ok, from) {
     : 'Copy failed. Use Apply to source, copy from the editor, then undo to get your text back.');
 }
 
+/* ---- header popovers (View, Help) and About modal ---- */
+var viewBtn = document.getElementById('viewBtn');
+var viewPopover = document.getElementById('viewPopover');
+var helpBtn = document.getElementById('helpBtn');
+var helpPopover = document.getElementById('helpPopover');
+var helpCheatBtn = document.getElementById('helpCheatBtn');
+var helpAboutBtn = document.getElementById('helpAboutBtn');
+var aboutLink = document.getElementById('aboutLink');
+var aboutDialog = document.getElementById('aboutDialog');
+var openPopover = null;
+var aboutReturnFocus = null;
+
+function closePopover(returnFocus) {
+  if (!openPopover) return;
+  var prev = openPopover;
+  openPopover = null;
+  prev.panel.hidden = true;
+  prev.panel.style.left = '';
+  prev.panel.style.right = '';
+  prev.btn.setAttribute('aria-expanded', 'false');
+  if (returnFocus) prev.btn.focus();
+}
+
+function togglePopover(btn, panel) {
+  if (openPopover && openPopover.panel === panel) { closePopover(false); return; }
+  closePopover(false);
+  panel.hidden = false;
+  btn.setAttribute('aria-expanded', 'true');
+  /* Keep the popover inside the viewport at narrow widths where header wraps. */
+  panel.style.left = '';
+  panel.style.right = '';
+  var rect = panel.getBoundingClientRect();
+  if (rect.left < 8) {
+    panel.style.left = '0';
+    panel.style.right = 'auto';
+    rect = panel.getBoundingClientRect();
+    if (rect.right > window.innerWidth - 8) {
+      panel.style.left = Math.max(8 - rect.left, window.innerWidth - 8 - rect.right) + 'px';
+    }
+  }
+  openPopover = { btn: btn, panel: panel, wrap: btn.parentNode };
+}
+
+viewBtn.addEventListener('click', function () { togglePopover(viewBtn, viewPopover); });
+helpBtn.addEventListener('click', function () { togglePopover(helpBtn, helpPopover); });
+document.addEventListener('click', function (e) {
+  if (openPopover && !openPopover.wrap.contains(e.target)) closePopover(false);
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape' && openPopover) { e.preventDefault(); closePopover(true); }
+});
+
+function openAbout(from) {
+  closePopover(false);
+  aboutReturnFocus = from || document.activeElement;
+  aboutDialog.hidden = false;
+  setModal(aboutDialog, true);
+  aboutDialog.querySelector('.modal-x').focus();
+}
+function closeAbout() {
+  if (aboutDialog.hidden) return;
+  aboutDialog.hidden = true;
+  setModal(aboutDialog, false);
+  var target = aboutReturnFocus;
+  aboutReturnFocus = null;
+  if (target && target.isConnected && typeof target.focus === 'function') target.focus();
+}
+helpAboutBtn.addEventListener('click', function () { openAbout(helpBtn); });
+aboutLink.addEventListener('click', function () { openAbout(aboutLink); });
+aboutDialog.addEventListener('click', function (e) {
+  if (e.target === aboutDialog || e.target.hasAttribute('data-close')) closeAbout();
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape' && !aboutDialog.hidden) { e.preventDefault(); closeAbout(); }
+});
+helpCheatBtn.addEventListener('click', function () {
+  closePopover(false);
+  setOpenPanel('cheat', true);
+});
+
+/* In the stacked layout (<= 920 px), match the source pane to the viewport
+   minus header and stats bar so the first screen shows the whole source pane
+   with no outer scrollbar of its own. */
+var headerEl = document.querySelector('header');
+var statsEl = document.querySelector('.statsbar');
+function syncStackedHeight() {
+  var h = headerEl.getBoundingClientRect().height + statsEl.getBoundingClientRect().height;
+  document.documentElement.style.setProperty('--source-pane-h', 'max(280px, calc(100vh - ' + Math.ceil(h) + 'px))');
+}
+syncStackedHeight();
+window.addEventListener('resize', syncStackedHeight);
+if (typeof ResizeObserver === 'function') {
+  var chromeObs = new ResizeObserver(syncStackedHeight);
+  chromeObs.observe(headerEl);
+  chromeObs.observe(statsEl);
+}
+
 /* Both go through setSourceText so the browser's undo stack can bring the
    previous draft back even after the autosave has been overwritten. */
 document.getElementById('exampleBtn').addEventListener('click', function () {
+  closePopover(false);
   if (!draftReady || ta.readOnly) return;
   if (ta.value && ta.value !== EXAMPLE && !window.confirm('Replace the current draft with the example? Your local autosave will also be replaced (' + UNDO_HINT + ' in the editor brings it back).')) return;
   keepVersion('before Load example');
@@ -13543,13 +13915,23 @@ document.getElementById('dismissPaste').addEventListener('click', function () {
 
 /* ---- boot ---- */
 applyPrefs();
+(function restoreInitialPanel() {
+  var bootPrefs = null;
+  try {
+    var rawBootPrefs = fallbackGet(PREFS_KEY);
+    if (rawBootPrefs) bootPrefs = JSON.parse(rawBootPrefs);
+  } catch (e) {}
+  setOpenPanel(initialPanel(bootPrefs), false);
+})();
 storeGet(PREFS_KEY).then(function (v) {
   /* A stored value applies unless the user has changed that setting since
      the page opened. */
   function restore(key, value) { if (!prefsTouched[key]) prefs[key] = value; }
+  var storedPrefs = null;
   if (v) {
     try {
       var p = JSON.parse(v);
+      storedPrefs = p;
       if (p.theme === 'dark' || p.theme === 'light') restore('theme', p.theme);
       if (p.fsEditor >= FS_RANGES.fsEditor[0] && p.fsEditor <= FS_RANGES.fsEditor[1]) restore('fsEditor', p.fsEditor);
       /* Older drafts stored a preview font size in px; 12px was OpenReview's
@@ -13591,6 +13973,7 @@ storeGet(PREFS_KEY).then(function (v) {
   /* What was written while waiting lacked the stored values; write the merge. */
   if (Object.keys(prefsTouched).length) savePrefs();
   applyPrefs();
+  if (!panelTouched && !validPanel(fallbackGet(PANEL_KEY))) setOpenPanel(initialPanel(storedPrefs), false);
   if (draftReady) updateAll();
   localMeta = fallbackGet(DRAFTS_KEY); /* before loading refreshes the local copy */
   return loadDraft(DRAFTS_KEY);

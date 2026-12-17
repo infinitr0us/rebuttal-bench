@@ -13,6 +13,16 @@ Use it online at **https://infinitr0us.github.io/rebuttal-bench/**, or download
 internet connection for its pinned CDN libraries and the Noto Sans font, and your drafts never
 leave the browser: they autosave on this device only.
 
+- **Layout.** The header holds the venue, the limit, *Import table* and the two copy buttons.
+  *View* has the editor's text size, the preview's zoom, *Sync scroll*, *Spellcheck* and *Dark
+  mode*; *Help* has *Load example*, the escape cheat sheet, *About this preview* (how faithful
+  the preview is) and the report links. *Find* and *Clear* sit with the draft tools. Under the
+  editor, one strip names the panels (Hazards, Compaction, Wording, Sections, Promises, Ready to
+  post, Anonymity, Cheat sheet) with their counts; a click opens one and closes the others, and
+  a click on the open one closes it. With no hazards, the Hazards panel is a single line. The
+  open panel is remembered in this browser. In a window narrower than 920 px (half a laptop
+  screen), the page scrolls as a whole: the source fills the first screen and the preview
+  follows below it.
 - **Hazards.** Click a card to jump to the spot; **Fix: …** rewrites the source; **Fix all**
   applies every mechanical fix, repeating (up to eight rounds) until nothing is left. One
   Ctrl+Z (⌘Z) undoes a fix, a whole Fix-all pass, *Clear* or *Load example*. Some fixes need
@@ -39,7 +49,7 @@ leave the browser: they autosave on this device only.
   use `\cr` for row breaks, and drop redundant `$$` around a display environment.
   The editor keeps your readable text; the status bar shows the compact count, and the
   character chip turns amber when only the compact form fits the limit. The *Compaction* panel
-  under the hazards shows what each trick saves, with a switch for each; *Apply to source*
+  shows what each trick saves, with a switch for each; *Apply to source*
   rewrites the editor instead (one undo). Two tricks are off by default: dropping the outer
   pipes of table rows (harder to read as plain text), and writing one-symbol formulas as
   characters (`$\pm$` becomes `±`, `$\uparrow$` `↑`), which sets them in the text font instead
@@ -76,15 +86,17 @@ leave the browser: they autosave on this device only.
   matches highlighted; one undo takes back *Replace all*. Tick *All drafts* to list the matches
   in every draft of the open paper, up to three per draft with the text around them; click one to
   open its draft at the match. *Replace* and *Replace all* still change the open draft only.
-  Double-click a word or formula in the preview to select it in the source. *Spellcheck* turns on the browser's spellchecker in the
-  editor (off by default, since TeX and Markdown are full of words it does not know).
+  Double-click a word or formula in the preview to select it in the source. *Spellcheck* (in *View*) turns on the browser's
+  spellchecker in the editor (off by default, since TeX and Markdown are full of words it does
+  not know).
 - **Venue.** Sets the limit and checks links against the venue's rebuttal rules: NeurIPS 2026
   (10,000 per review) allows no links in a response (an anonymized link to code the reviewers
   asked for, sent to the AC in an Official Comment, excepted), AAAI-26 (2,500 for all reviews)
   no URLs, ACL Rolling Review (5,000 per response) no external links, ICML 2027 (5,000 per
   round) no non-anonymized or shortened URLs; ICLR 2027 wants code in anonymous repositories
-  and demos on hosts that do not track visitors. ICLR states
-  no number, so the limit you typed last applies there. Two more presets follow OpenReview's
+  and demos on hosts that do not track visitors; AISTATS 2027 (5,000 per review, and 2,500 for
+  the answer to the preliminary meta-review) no external links; KDD 2027 no hyperlinks at all.
+  ICLR and KDD state no number, so the limit you typed last applies there. Two more presets follow OpenReview's
   default forms (5,000 per comment, 2,500 per rebuttal) for workshops and smaller venues. The
   rule shows beside the counter (*your limit* when the number is yours, not the venue's); hover
   for its official sources and the date it was checked, click to open it. Rules change every
@@ -189,11 +201,11 @@ leave the browser: they autosave on this device only.
 - **Status bar.** Characters counted the way OpenReview's own counter does (trimmed length),
   the length of the selection, the number of formulas MathJax will typeset, hazards, and
   MathJax problems (TeX errors *and* undefined macros).
-- **Escape cheat sheet.** Under the compaction panel.
+- **Escape cheat sheet.** The last panel of the strip, also in *Help*.
 
 ## Reporting a problem
 
-*Report a problem* in the page's footer opens a GitHub issue form with the page's version, your
+*Report a problem* in the page's footer (or in *Help*) opens a GitHub issue form with the page's version, your
 browser and the chosen venue filled in; *Suggest an idea* opens one for ideas and changed venue
 rules. Issues are public and your rebuttal is not: paste only a small example that shows the
 problem, rewritten so it says nothing about your paper. When the preview and the posted comment

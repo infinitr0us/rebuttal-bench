@@ -22,7 +22,13 @@ User-facing documentation is in `README.md`; history of changes in `CHANGELOG.md
 1. `<head>` script: the MathJax configuration, mirroring openreview-web's `lib/mathjax-config.js`.
 2. `<style>`: light tokens on `:root`, dark overrides on `html[data-theme="dark"]`; the
    `.paper` rules mirror OpenReview's note styles value for value.
-3. Markup: header controls, stats bar, editor + hazards + cheat sheet, preview, footer.
+3. Markup: header (venue, limit, the View and Help popovers, copy buttons), stats bar, the
+   source pane (paper and draft rows with the draft tools, Find and Clear among them; the editor;
+   the panel strip and its panels), the preview and Review pane, a one-line footer, the dialogs
+   (About included). Controls moved into a popover keep their ids and listeners; move an
+   element rather than recreate it. Below 920 px the panes stack and the page scrolls as a whole,
+   the source pane sized to the viewport minus the header and stats bar (`--source-pane-h`,
+   `syncStackedHeight`).
 4. Main `<script>`, split by two banner comments that the tests rely on (keep them verbatim):
    - `/* ================= pure analysis ================= */`: everything the analyzer needs,
      plus the pure Fix-all engine (`fixAllText`), the compaction engine (`compactText`) and the
@@ -735,10 +741,17 @@ models a comment typeset with nothing before it, the case an author must write f
   `codex-recheck-314`). Their lists are replaced with `setListHtml`, which keeps the focus on
   the same row (same draft, index and text; a Ready row by its draft) and otherwise lets it
   leave the list.
-- **Ready's open state has its own key** (`READY_OPEN_KEY`, localStorage only), not
-  `prefs.readyOpen`. Preferences are one object every window writes whole, so a toggle stored
-  there wrote this window's old copy of every other setting over another window's newer limit,
-  view or panel state. A merge of the two copies on every save (`takeStoredPrefs`) was tried and
+- **The open panel has its own key** (`PANEL_KEY`, `rebuttal-bench-panel`, localStorage only,
+  through `fallbackGet`/`fallbackSet`; since 3.17), never `prefs`. The panels under the editor
+  (the hazards box `#hazardsBox` and the `<details>` elements `compactBox`, `wordingBox`,
+  `sectionsBox`, `promisesBox`, `readyBox`, `anonBox`, `cheatBox`, their summaries hidden) open
+  one at a time from `#panelStrip` through `setOpenPanel`, so every `toggle` handler (render only
+  while open) still runs. The key holds a panel id or `none`; without it, `initialPanel` takes
+  3.14's `READY_OPEN_KEY` or the first true `prefs.*Open` of 3.16, which 3.17 reads and never
+  writes, so a 3.16 window keeps its own state. Before 3.17, Ready's open state already had a
+  key of its own (`READY_OPEN_KEY`) for the same reason: preferences are one object every window
+  writes whole, so a toggle stored there wrote this window's old copy of every other setting
+  over another window's newer limit, view or panel state. A merge of the two copies on every save (`takeStoredPrefs`) was tried and
   reverted after the recheck: with one value per setting and no versions it took in another
   window's limit beside this window's new venue, and missed saves made during a slow start.
   **Known limit, as in 3.13**: every other control still writes the whole object, so a change
@@ -896,8 +909,12 @@ the open draft only, the results list in view, storage byte for byte), posted co
 a second post, Replace and Remove with History, the paste box's undo, the reminder after copying,
 deletion and pruning, Promises and the grouped checklist, Ready, Export and Import, the released
 3.14 page by its tag `v3.14.0` in a second tab, storage byte for byte), and that no page errors
-were thrown. Add a
+were thrown. Since 3.17 it also checks the View and Help popovers (Escape, a click outside, every
+moved control), the About dialog, one open panel at a time with `PANEL_KEY` across a reload and
+its migration, `prefs` byte for byte across panel and popover actions, and the editor's visible
+lines at the window sizes the users have (laptops full and half screen, an ultrawide half, 4K at
+150%, portrait), with the stacked layout's geometry below 920 px. Add a
 check there for any new browser-only behavior.
 
-Still by eye: zoom and editor-size controls, dark-mode colors, the layout below 920 px width, the
-left pane with several panels open (the smoke test checks the hazards at 1280 x 640).
+Still by eye: dark-mode colors, the popovers' placement at unusual widths, and the panel strip's
+wrapping (two rows at 1366 px and below, which costs one line of editor).
