@@ -1,6 +1,6 @@
 {
-  "commit": "be86e65168dfae3de8d69bb303ca9f0703b6e828",
-  "date": "2026-11-20T20:36:34Z",
+  "commit": "c7bae33bc5dd586fac861ce4a1525a402715407a",
+  "date": "2026-12-23T18:35:02Z",
   "excerpts": {
     "MathJax config": {
       "file": "lib/mathjax-config.js",
@@ -15,8 +15,12 @@
       "text": "var setupMarked = function () {\n    var renderer = new marked.Renderer()\n\n    renderer.image = function ({ href, title, text }) {\n      if (href.startsWith('/images/')) {\n        var titleAttr = title ? 'title=\"' + title + '\" ' : ''\n        var classAttr = href.endsWith('_icon.svg') ? 'class=\"icon\" ' : ''\n        return '<img src=\"' + href + '\" alt=\"' + text + '\" ' + titleAttr + classAttr + '/>'\n      }\n      return $('<div />')\n        .text('<img src=\"' + href + '\" alt=\"' + text + '\" title=\"' + title + '\">')\n        .html()\n    }\n    renderer.checkbox = function ({ checked }) {\n      if (checked) return '[x]'\n      return '[ ]'\n    }\n    renderer.html = function ({ text }) {\n      return $('<div />').text(text).html()\n    }\n\n    // For details on options see https://marked.js.org/#/USING_ADVANCED.md#options\n    marked.setOptions({\n      baseUrl: null,\n      breaks: false,\n      gfm: true,\n      headerIds: false,\n      langPrefix: 'language-',\n      mangle: false,\n      renderer: renderer,\n    })\n  }"
     },
     "DOMPurify config + hook": {
+      "file": "lib/dompurify-config.js",
+      "text": "import DOMPurify from 'dompurify'\nimport { allowedHtmlTags } from './utils'\n\nexport default function setupDOMPurify() {\n  DOMPurify.setConfig({\n    ALLOWED_TAGS: allowedHtmlTags,\n    ALLOWED_ATTR: [\n      'href',\n      'title',\n      'src',\n      'alt',\n      'class',\n      'align',\n      'start',\n      'colspan',\n      'rowspan',\n      'width',\n      'height',\n      'open',\n    ],\n    ALLOW_ARIA_ATTR: false,\n    ALLOW_DATA_ATTR: false,\n  })\n  DOMPurify.addHook('afterSanitizeAttributes', (node) => {\n    if (node.tagName === 'A') {\n      node.setAttribute('target', '_blank')\n      node.setAttribute('rel', 'noopener noreferrer')\n    }\n\n    if (node.classList?.length) {\n      const classes = Array.from(node.classList).filter((name) =>\n        [\n          'icon',\n          'dark',\n          'text-center',\n          'btn',\n          'btn-primary',\n          'btn-lg',\n          'alert',\n          'alert-warning',\n        ].includes(name)\n      )\n      if (classes.length) {\n        node.setAttribute('class', classes.join(' '))\n      } else {\n        node.removeAttribute('class')\n      }\n    }\n  })\n}\n"
+    },
+    "DOMPurify setup call": {
       "file": "app/AppInit.js",
-      "text": "DOMPurify.setConfig({ ALLOWED_TAGS: allowedHtmlTags })\n    DOMPurify.addHook('afterSanitizeAttributes', (node) => {\n      if (node.tagName === 'A') {\n        node.setAttribute('target', '_blank')\n        node.setAttribute('rel', 'noopener noreferrer')\n      }\n\n      node.removeAttribute?.('style')\n      node.removeAttribute?.('action')\n      node.removeAttribute?.('formaction')\n    })\n    window.DOMPurify = DOMPurify"
+      "text": "import DOMPurify from 'dompurify'\nimport setupDOMPurify from '../lib/dompurify-config'\nsetupDOMPurify()\nwindow.DOMPurify = DOMPurify"
     },
     "DOMPurify allowed tags": {
       "file": "lib/utils.js",

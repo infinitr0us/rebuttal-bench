@@ -1,12 +1,12 @@
 'use strict';
 // Reference implementation of OpenReview's comment pipeline, used as ground
 // truth: Marked 15 with OpenReview's renderer -> DOMPurify with OpenReview's
-// allowlist -> MathJax 3.2.2 FindTeX over the resulting DOM (jsdom).
+// allowlists -> MathJax 3.2.2 FindTeX over the resulting DOM (jsdom).
 //
 // This deliberately re-implements openreview-web instead of reusing the page's
 // code, so the page is checked against an independent copy. Upstream sources:
 //   client/view.js       setupMarked()          (renderer + marked options)
-//   app/AppInit.js       DOMPurify.setConfig / addHook
+//   lib/dompurify-config.js                     (DOMPurify.setConfig / addHook)
 //   lib/utils.js         allowedHtmlTags
 //   lib/mathjax-config.js                       (inlineMath; the rest are MathJax defaults)
 // `npm run check-upstream` reports when any of these change.
@@ -30,15 +30,23 @@ const ALLOWED_TAGS = [
   'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'caption', 'colgroup', 'col',
   'img',
 ];
-DOMPurify.setConfig({ ALLOWED_TAGS });
+const ALLOWED_ATTR = [
+  'href', 'title', 'src', 'alt', 'class', 'align', 'start', 'colspan', 'rowspan', 'width', 'height', 'open',
+];
+const ALLOWED_CLASSES = [
+  'icon', 'dark', 'text-center', 'btn', 'btn-primary', 'btn-lg', 'alert', 'alert-warning',
+];
+DOMPurify.setConfig({ ALLOWED_TAGS, ALLOWED_ATTR, ALLOW_ARIA_ATTR: false, ALLOW_DATA_ATTR: false });
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   if (node.tagName === 'A') {
     node.setAttribute('target', '_blank');
     node.setAttribute('rel', 'noopener noreferrer');
   }
-  node.removeAttribute?.('style');
-  node.removeAttribute?.('action');
-  node.removeAttribute?.('formaction');
+  if (node.classList?.length) {
+    const classes = Array.from(node.classList).filter((name) => ALLOWED_CLASSES.includes(name));
+    if (classes.length) node.setAttribute('class', classes.join(' '));
+    else node.removeAttribute('class');
+  }
 });
 
 // jQuery's $('<div/>').text(s).html() escapes only &, < and >.

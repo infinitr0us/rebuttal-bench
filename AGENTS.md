@@ -894,7 +894,8 @@ Copy compact and Apply to
 source (with undo), the compact chip state, compaction switches across a reload, jumping to a hazard on a
 long soft-wrapped line, refusing a stale one-click fix, draft persistence across a reload (also
 with a stubbed asynchronous `window.storage`: keystrokes before a reload, a draft saved elsewhere,
-leaving before the restore), `/images/` attributes, the theme toggle, the Sections and Wording
+leaving before the restore), `/images/` attributes, the sanitizer's attribute and class
+allowlists, the theme toggle, the Sections and Wording
 panels, find and replace (with its boxes and one undo), a double-click from the preview to the
 source, the spellcheck switch across a draft switch, the Anonymity panel (cards, its own undo,
 across a reload), the footer's report links (no draft text in them), papers (the storage layer:

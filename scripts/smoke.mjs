@@ -256,6 +256,19 @@ try {
     const img = document.querySelector('#preview img');
     return img && img.alt === 'A & B' && img.title === 'C & D' || (img ? { alt: img.alt, title: img.title } : 'no img');`);
 
+  await check('attributes and classes are cut to OpenReview\u2019s allowlists', `
+    const cases = [
+      ['\`\`\`python\\nx = 1\\n\`\`\`', '<pre><code>x = 1\\n</code></pre>'],
+      ['![a" id="i" style="color:red" data-x="1" aria-label="l](/images/a.png)', '<p><img src="/images/a.png" alt="a"></p>'],
+      ['![a" class="btn other](/images/a.png)', '<p><img src="/images/a.png" alt="a" class="btn"></p>'],
+      ['![a](/images/a_icon.svg)', '<p><img src="/images/a_icon.svg" alt="a" class="icon"></p>'],
+      ['3. x', '<ol start="3">\\n<li>x</li>\\n</ol>'],
+      ['[x](https://a.org "t")', '<p><a href="https://a.org" title="t" target="_blank" rel="noopener noreferrer">x</a></p>'],
+      ['| a |\\n|:-:|\\n| 1 |', '<table>\\n<thead>\\n<tr>\\n<th align="center">a</th>\\n</tr>\\n</thead>\\n<tbody><tr>\\n<td align="center">1</td>\\n</tr>\\n</tbody></table>'],
+    ];
+    const wrong = cases.map((c) => [renderOpenReviewMarkdown(c[0]).trim(), c[1]]).filter((r) => r[0] !== r[1]);
+    return !wrong.length || wrong;`);
+
   await check('Load example is undoable', `
     window.confirm = () => true;
     setSourceText('My draft $x$.', 0); await wait(100);
