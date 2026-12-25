@@ -1640,7 +1640,7 @@ window.MathJax = {
     </div>
     <div class="about-body">
       <p>Renders your comment the way OpenReview does (Markdown first, then MathJax on the result), so the breakage shows up here instead of under your reviewers' noses.</p>
-      <p>Pipeline mirror: Marked 15.0.6 in GFM mode with OpenReview’s HTML/image/checkbox renderers → DOMPurify 3.4.17 with OpenReview’s tag allowlist → MathJax 3.2.2 <code>tex-chtml-full</code> with <code>ui/safe</code>. Preview styling mirrors <code>.note-content .markdown-rendered</code> from the live openreview.net stylesheet (Noto Sans 12px/18px, 8px block gaps, rule-only tables), so at 100% zoom it is 1:1 with the site. Line <em>wrapping</em> still depends on the reader’s window width and reply depth, which no previewer can pin down. This follows the current <a href="https://github.com/openreview/openreview-web" target="_blank" rel="noopener">openreview-web implementation</a>; the live service can change, so give the posted comment one last glance. Drafts autosave only on this device. Rebuttal Bench is an independent tool, not affiliated with or endorsed by OpenReview.</p>
+      <p>Pipeline mirror: Marked 15.0.6 in GFM mode with OpenReview’s HTML/image/checkbox renderers → DOMPurify 3.4.17 with OpenReview’s allowlists → MathJax 3.2.2 <code>tex-chtml-full</code> with <code>ui/safe</code>. Preview styling mirrors <code>.note-content .markdown-rendered</code> from the live openreview.net stylesheet (Noto Sans 12px/18px, 8px block gaps, rule-only tables), so at 100% zoom it is 1:1 with the site. Line <em>wrapping</em> still depends on the reader’s window width and reply depth, which no previewer can pin down. This follows the current <a href="https://github.com/openreview/openreview-web" target="_blank" rel="noopener">openreview-web implementation</a>; the live service can change, so give the posted comment one last glance. Drafts autosave only on this device. Rebuttal Bench is an independent tool, not affiliated with or endorsed by OpenReview.</p>
     </div>
     <div class="modal-actions">
       <button type="button" data-close>Close</button>
@@ -8624,8 +8624,9 @@ function setupOpenReviewMarked() {
 
 var MARKED_READY = setupOpenReviewMarked();
 
-/* OpenReview's DOMPurify setup (app/AppInit.js): a tag allowlist, links opened
-   in a new tab, and style/action/formaction attributes stripped. */
+/* OpenReview's DOMPurify setup (lib/dompurify-config.js): allowlists of tags,
+   attributes and class names, and links opened in a new tab. A code block's
+   "language-…" class is not on the list, so it goes too. */
 var OR_ALLOWED_TAGS = [
   'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div', 'span', 'blockquote', 'pre', 'hr', 'section', 'article',
   'header', 'footer', 'figure', 'figcaption', 'details', 'summary',
@@ -8635,17 +8636,32 @@ var OR_ALLOWED_TAGS = [
   'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'caption', 'colgroup', 'col',
   'img'
 ];
-if (purifier && typeof purifier.setConfig === 'function') purifier.setConfig({ ALLOWED_TAGS: OR_ALLOWED_TAGS });
+var OR_ALLOWED_ATTR = [
+  'href', 'title', 'src', 'alt', 'class', 'align', 'start', 'colspan', 'rowspan', 'width', 'height', 'open'
+];
+var OR_ALLOWED_CLASSES = [
+  'icon', 'dark', 'text-center', 'btn', 'btn-primary', 'btn-lg', 'alert', 'alert-warning'
+];
+if (purifier && typeof purifier.setConfig === 'function') {
+  purifier.setConfig({
+    ALLOWED_TAGS: OR_ALLOWED_TAGS,
+    ALLOWED_ATTR: OR_ALLOWED_ATTR,
+    ALLOW_ARIA_ATTR: false,
+    ALLOW_DATA_ATTR: false
+  });
+}
 if (purifier && typeof purifier.addHook === 'function') {
   purifier.addHook('afterSanitizeAttributes', function (node) {
     if (node && node.tagName === 'A') {
       node.setAttribute('target', '_blank');
       node.setAttribute('rel', 'noopener noreferrer');
     }
-    if (node && typeof node.removeAttribute === 'function') {
-      node.removeAttribute('style');
-      node.removeAttribute('action');
-      node.removeAttribute('formaction');
+    if (node && node.classList && node.classList.length) {
+      var classes = Array.prototype.filter.call(node.classList, function (name) {
+        return OR_ALLOWED_CLASSES.indexOf(name) !== -1;
+      });
+      if (classes.length) node.setAttribute('class', classes.join(' '));
+      else node.removeAttribute('class');
     }
   });
 }

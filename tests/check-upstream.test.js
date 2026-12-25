@@ -7,6 +7,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { pathToFileURL } = require('url');
+const { readPage } = require('./lib/page');
 
 const load = () => import(pathToFileURL(path.join(__dirname, '..', 'scripts', 'check-upstream.mjs')).href);
 
@@ -57,6 +58,30 @@ test('readSnapshot: missing is a first run, malformed is an error', async () => 
     await assert.rejects(readSnapshot(bad), /not a snapshot/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// `--update` refreshes the snapshot alone: the page and the reference pipeline
+// must carry the same lists, or the weekly check goes quiet while they differ.
+test('the page and the reference pipeline carry the allowlists of the snapshot', async () => {
+  const { readSnapshot } = await load();
+  const { excerpts } = await readSnapshot();
+  const words = (text, re) => {
+    const m = text.match(re);
+    assert.ok(m, String(re));
+    return [...m[1].replace(/\/\/.*$/gm, '').matchAll(/'([^']+)'/g)].map((w) => w[1]);
+  };
+  const config = excerpts['DOMPurify config + hook'].text;
+  const upstream = {
+    TAGS: words(excerpts['DOMPurify allowed tags'].text, /allowedHtmlTags = \[([\s\S]*?)\]/),
+    ATTR: words(config, /ALLOWED_ATTR: \[([\s\S]*?)\]/),
+    CLASSES: words(config, /\[([^\]]*)\]\.includes\(name\)/),
+  };
+  const pipeline = fs.readFileSync(path.join(__dirname, 'lib', 'pipeline.js'), 'utf8');
+  for (const [name, list] of Object.entries(upstream)) {
+    assert.ok(list.length > 5, name);
+    assert.deepEqual(words(readPage(), new RegExp('var OR_ALLOWED_' + name + ' = \\[([\\s\\S]*?)\\]')), list, 'page: ' + name);
+    assert.deepEqual(words(pipeline, new RegExp('const ALLOWED_' + name + ' = \\[([\\s\\S]*?)\\]')), list, 'pipeline: ' + name);
   }
 });
 

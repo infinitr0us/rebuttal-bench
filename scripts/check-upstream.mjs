@@ -46,18 +46,15 @@ export function block(text, marker, open = '{', close = '}') {
   throw new Error('unbalanced block after: ' + marker);
 }
 export const lines = (text, re) => text.split('\n').filter((l) => re.test(l)).map((l) => l.trim()).join('\n');
-export const between = (text, from, to) => {
-  const a = text.indexOf(from), b = text.indexOf(to, a);
-  if (a < 0 || b < 0) throw new Error('markers not found: ' + from + ' … ' + to);
-  return text.slice(a, b + to.length);
-};
 
 // What the page mirrors, where it lives upstream, and how to cut it out.
 export const EXCERPTS = [
   { id: 'MathJax config', file: 'lib/mathjax-config.js', pick: (t) => t },
   { id: 'MathJax script URL', file: 'app/MathjaxScript.js', pick: (t) => lines(t, /src=/) },
   { id: 'Marked renderer + options', file: 'client/view.js', pick: (t) => block(t, 'var setupMarked = function') },
-  { id: 'DOMPurify config + hook', file: 'app/AppInit.js', pick: (t) => between(t, 'DOMPurify.setConfig', 'window.DOMPurify = DOMPurify') },
+  { id: 'DOMPurify config + hook', file: 'lib/dompurify-config.js', pick: (t) => t },
+  // The file above counts only while the site calls it and configures nothing more here.
+  { id: 'DOMPurify setup call', file: 'app/AppInit.js', pick: (t) => lines(t, /DOMPurify/) },
   { id: 'DOMPurify allowed tags', file: 'lib/utils.js', pick: (t) => block(t, 'export const allowedHtmlTags', '[', ']') },
   {
     id: 'Library versions (package-lock)', file: 'package-lock.json',

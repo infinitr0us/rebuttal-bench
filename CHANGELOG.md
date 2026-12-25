@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.17.1 (unreleased)
+
+- The preview follows OpenReview's stricter sanitizer, live on openreview.net since late December
+  2026: besides the tags, it now keeps only listed attributes and class names. Comments look
+  the same as before. In the 1,610 real author responses we compared, the only difference is
+  the language name of a fenced code block, which the site no longer keeps on the block.
+- `npm run check-upstream` reads the sanitizer settings from their new file, and a test keeps
+  the page's lists equal to the recorded ones.
+
 ## 3.17.0 (2026-12-17)
 
 ### More room to write
