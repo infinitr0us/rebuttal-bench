@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.17.1 (unreleased)
+## 3.17.1 (2026-12-25)
 
 - The preview follows OpenReview's stricter sanitizer, live on openreview.net since late December
   2026: besides the tags, it now keeps only listed attributes and class names. Comments look
